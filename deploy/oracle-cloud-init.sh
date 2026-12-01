@@ -6,7 +6,7 @@
 #  Tarda ~15-20 minutos en estar lista tras arrancar la VM.
 # =====================================================================
 set -euxo pipefail
-REPO_URL="__REPO_URL__"          # dirección del repositorio en GitHub
+REPO_URL="https://github.com/erikcompany24-alt/viralnews-ai.git"          # dirección del repositorio en GitHub
 APP_DIR=/opt/viralnews
 exec > /var/log/viralnews-install.log 2>&1
 

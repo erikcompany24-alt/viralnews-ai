@@ -13,7 +13,7 @@ Guía sin terminal: [`docs/GRATIS.md`](docs/GRATIS.md) (usa `deploy/oracle-cloud
 
 ## De pago y más sencillo: Render en 10 minutos
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=REPO_URL)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/erikcompany24-alt/viralnews-ai)
 
 Un clic crea la app, la base de datos y Redis en Render. Abres la dirección que te da, creas tu cuenta y sigues los
 «Primeros pasos» del panel (las claves se pegan en *Integraciones*, sin tocar archivos). Guía paso a paso: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
