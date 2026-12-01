@@ -9,3 +9,8 @@ frontend/.next/
 frontend/next-env.d.ts
 frontend/tsconfig.tsbuildinfo
 dump.rdb
+
+# Windows: estado del actualizador
+.version
+actualizacion.log
+actualizacion-docker.log
