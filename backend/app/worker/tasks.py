@@ -52,6 +52,9 @@ def automation_tick():
             analyze_task.delay()
         if config["mode"] != "manual":
             plan_production(db, config)
+        if _due("last:expire", 15):
+            _mark("last:expire")
+            expire_unreviewed(db, config)
         schedule_uploads(db)
         if youtube.account(db) and _due("last:status", 15):
             _mark("last:status")
@@ -66,14 +69,20 @@ def automation_tick():
 
 
 def plan_production(db, config):
+    """Automático: produce lo justo para llenar los huecos de publicación.
+    Supervisado: mantiene una bandeja de vídeos listos para revisar (independiente de cuántos se publican al día)."""
     in_prod = db.scalar(select(func.count(Video.id)).where(Video.status.in_(IN_PRODUCTION))) or 0
     ready = db.scalar(select(func.count(Video.id)).where(Video.status.in_(["pending_review", "approved"]))) or 0
     created_24h = db.scalar(select(func.count(Video.id)).where(Video.created_at >= datetime.now(timezone.utc) - timedelta(hours=24))) or 0
-    free = scheduler.free_slots_within(db, config, 36)
-    target = free + config["production_buffer"] if config["mode"] == "automatic" else config["videos_per_day"]
-    need = target - in_prod - ready
-    cap = int(config["videos_per_day"] * 1.5) + config["production_buffer"] - created_24h
-    need = min(need, cap, 3)  # máx. 3 nuevas producciones por tick
+    if config["mode"] == "automatic":
+        free = scheduler.free_slots_within(db, config, 36)
+        need = free + config["production_buffer"] - in_prod - ready
+        cap = int(config["videos_per_day"] * 1.5) + config["production_buffer"] - created_24h
+        need = min(need, cap, 3)  # máx. 3 nuevas producciones por tick
+    else:
+        need = int(config.get("review_queue_max", 10)) - in_prod - ready
+        cap = int(config.get("max_created_per_day", 20)) - created_24h
+        need = min(need, cap, 2 - in_prod)  # como mucho 2 vídeos fabricándose a la vez
     if need <= 0:
         return
     for st in selection.pick_for_production(db, need):
@@ -81,6 +90,25 @@ def plan_production(db, config):
         log_event("pipeline", f"Noticia seleccionada para vídeo: {st.title}", story_id=st.id, video_id=v.id, db=db)
         db.commit()
         produce_video.delay(v.id)
+
+
+def expire_unreviewed(db, config) -> int:
+    """Vídeos pendientes de revisar cuya noticia ya no es actual: se eliminan para no publicar noticias viejas."""
+    hours = int(config.get("review_expiry_hours", 24))
+    limit = datetime.now(timezone.utc) - timedelta(hours=hours)
+    n = 0
+    for v in db.scalars(select(Video).where(Video.status == "pending_review")).all():
+        seen = v.story.first_seen if v.story else v.created_at
+        if seen and (seen if seen.tzinfo else seen.replace(tzinfo=timezone.utc)) < limit:
+            if v.story is not None:
+                v.story.status, v.story.discard_reason = "discarded", "Caducada sin revisar"
+            pipeline.delete_video_files(v)
+            db.delete(v)
+            n += 1
+    if n:
+        db.commit()
+        log_event("pipeline", f"{n} vídeo(s) sin revisar eliminados porque la noticia tiene más de {hours} h", db=db)
+    return n
 
 
 def schedule_uploads(db):

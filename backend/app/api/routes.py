@@ -530,6 +530,12 @@ def settings_put(patch: dict, db: Session = Depends(get_db)):
     errors = []
     if "videos_per_day" in patch and not (1 <= int(patch["videos_per_day"]) <= 50):
         errors.append("Vídeos diarios entre 1 y 50")
+    if "review_queue_max" in patch and not (1 <= int(patch["review_queue_max"]) <= 50):
+        errors.append("Vídeos pendientes de revisar entre 1 y 50")
+    if "review_expiry_hours" in patch and not (2 <= int(patch["review_expiry_hours"]) <= 168):
+        errors.append("Caducidad entre 2 y 168 horas")
+    if "max_created_per_day" in patch and not (1 <= int(patch["max_created_per_day"]) <= 100):
+        errors.append("Máximo de vídeos creados al día entre 1 y 100")
     if "duration_min" in patch and "duration_max" in patch and not (15 <= int(patch["duration_min"]) <= int(patch["duration_max"]) <= 180):
         errors.append("Duración: 15 ≤ mínima ≤ máxima ≤ 180 s")
     if "mode" in patch and patch["mode"] not in ("automatic", "supervised", "manual"):

@@ -62,6 +62,18 @@ export default function Configuracion() {
             <div><label className="label">Margen de reserva</label>
               <input type="number" className="input" min={0} max={10} value={c.production_buffer} onChange={(e) => set("production_buffer", +e.target.value)} /></div>
           </div>
+          <div className="mt-5 rounded-xl border border-line bg-panel2 p-4">
+            <div className="text-sm font-medium text-white">Bandeja de revisión (modo Supervisado)</div>
+            <p className="mt-1 text-xs text-slate-400">La app va creando vídeos de las mejores noticias nuevas para que los apruebes o rechaces. «Vídeos diarios» solo limita cuántos se publican; los aprobados que no caben hoy pasan al siguiente hueco libre.</p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div><label className="label">Pendientes de revisar (máx.)</label>
+                <input type="number" className="input" min={1} max={50} value={c.review_queue_max} onChange={(e) => set("review_queue_max", +e.target.value)} /></div>
+              <div><label className="label">Caducan sin revisar tras (h)</label>
+                <input type="number" className="input" min={2} max={168} value={c.review_expiry_hours} onChange={(e) => set("review_expiry_hours", +e.target.value)} /></div>
+              <div><label className="label">Máx. vídeos creados al día</label>
+                <input type="number" className="input" min={1} max={100} value={c.max_created_per_day} onChange={(e) => set("max_created_per_day", +e.target.value)} /></div>
+            </div>
+          </div>
         </Card>
 
         <Card title="Duración, idioma y narración">

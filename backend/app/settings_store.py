@@ -57,6 +57,9 @@ DEFAULTS: dict = {
     "min_score_auto": 55,                # puntuación mínima para producción automática
     "crawl_interval_minutes": 15,
     "production_buffer": 2,              # vídeos listos de reserva por encima de los huecos
+    "review_queue_max": 10,              # supervisado: vídeos pendientes de revisar que se mantienen preparados
+    "review_expiry_hours": 24,           # supervisado: se eliminan si la noticia tiene más de estas horas sin revisarse
+    "max_created_per_day": 20,           # tope de vídeos creados en 24 h (protege las cuotas gratis de IA)
     "privacy_after_publish": "public",   # public | unlisted
     "made_for_kids": False,
     "youtube_category_id": "25",         # News & Politics
