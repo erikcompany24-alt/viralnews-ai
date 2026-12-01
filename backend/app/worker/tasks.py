@@ -38,6 +38,9 @@ def automation_tick():
     try:
         row = get_app_settings(db)
         r.set("heartbeat:tick", datetime.now(timezone.utc).isoformat())
+        if _due("last:recover", 5):
+            _mark("last:recover")
+            recover_stuck_videos(db)
         if not row.automation_enabled:
             return "paused"
         config = get_config(db)
@@ -119,13 +122,54 @@ def analyze_task():
         db.close()
 
 
-@celery.task(bind=True, acks_late=True, time_limit=3600, soft_time_limit=3300)
+VIDEO_TIME_LIMIT = 30 * 60          # tiempo máximo por vídeo
+STALE_MINUTES = 20                  # sin avances durante este tiempo => se considera atascado
+
+
+def _video_lock(video_id: int) -> str:
+    return f"lock:video:{video_id}"
+
+
+@celery.task(bind=True, acks_late=True, time_limit=VIDEO_TIME_LIMIT + 120, soft_time_limit=VIDEO_TIME_LIMIT)
 def produce_video(self, video_id: int, from_step: str = "script"):
+    # Evita que el mismo vídeo se produzca dos veces a la vez (p. ej. si un mensaje se reentrega tras un reinicio).
+    if not r.set(_video_lock(video_id), "1", nx=True, ex=VIDEO_TIME_LIMIT + 300):
+        return "duplicado"
     db = SessionLocal()
     try:
+        v = db.get(Video, video_id)
+        if v is None or v.status not in IN_PRODUCTION:
+            return "ya no está en producción"
         pipeline.produce(db, video_id, from_step)
     finally:
         db.close()
+        r.delete(_video_lock(video_id))
+
+
+def recover_stuck_videos(db, on_startup: bool = False) -> int:
+    """Vídeos que se quedaron a medias (reinicio, actualización, apagado del PC): se reintentan una vez
+    automáticamente y, si vuelven a atascarse, se marcan como error para poder pulsar «Regenerar»."""
+    limit = datetime.now(timezone.utc) - timedelta(minutes=0 if on_startup else STALE_MINUTES)
+    stuck = db.scalars(select(Video).where(Video.status.in_(IN_PRODUCTION), Video.updated_at <= limit)).all()
+    n = 0
+    for v in stuck:
+        if r.exists(_video_lock(v.id)):
+            continue  # se está procesando ahora mismo
+        key = f"recovered:{v.id}"
+        if r.get(key):
+            v.status, v.stage_detail = "failed", "Error"
+            v.error = "La producción se interrumpió dos veces (¿se apagó el PC o se reinició la app?). Pulsa «Regenerar» para intentarlo de nuevo."
+            pipeline.release_story(v.story, exclude_id=v.id)
+            db.commit()
+            log_event("pipeline", f"Vídeo #{v.id} atascado: marcado como error", "warning", video_id=v.id, db=db)
+        else:
+            r.set(key, "1", ex=24 * 3600)
+            v.status, v.progress, v.stage_detail = "queued", 0, "Reanudando tras una interrupción"
+            db.commit()
+            produce_video.delay(v.id)
+            log_event("pipeline", f"Vídeo #{v.id} se quedó a medias: se reanuda automáticamente", "warning", video_id=v.id, db=db)
+        n += 1
+    return n
 
 
 @celery.task(bind=True, max_retries=4)
