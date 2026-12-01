@@ -7,7 +7,7 @@ export const VIDEO_STATUS: Record<string, { label: string; color: string }> = {
   qc: { label: "Control calidad", color: "bg-amber-500/20 text-amber-300" },
   pending_review: { label: "Pendiente revisión", color: "bg-amber-500/20 text-amber-300" },
   approved: { label: "Aprobado", color: "bg-emerald-500/20 text-emerald-300" },
-  scheduled: { label: "Programado", color: "bg-cyan-500/20 text-cyan-300" },
+  scheduled: { label: "Programado · falta subir", color: "bg-cyan-500/20 text-cyan-300" },
   uploading: { label: "Subiendo", color: "bg-cyan-500/20 text-cyan-300" },
   uploaded: { label: "En YouTube (programado)", color: "bg-cyan-500/20 text-cyan-300" },
   published: { label: "Publicado", color: "bg-emerald-500/20 text-emerald-300" },

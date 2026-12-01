@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     youtube_client_secret: str = ""
     youtube_daily_quota: int = 10000
     youtube_quota_cost_insert: int = 1600   # ajústalo si Google cambia el coste de videos.insert
-    youtube_upload_lead_minutes: int = 180  # cuánto antes de la hora se sube (como privado + publishAt)
+    youtube_upload_lead_minutes: int = 10080  # sube hasta 7 días antes (privado + publishAt): YouTube publica solo aunque el PC esté apagado
 
     # --- Almacenamiento cloud (S3 compatible: AWS S3, Cloudflare R2, Backblaze B2, MinIO) ---
     s3_bucket: str = ""

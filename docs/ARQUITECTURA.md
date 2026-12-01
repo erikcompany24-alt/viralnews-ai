@@ -44,7 +44,7 @@ Cada minuto, si la automatización está activa:
 1. **Rastreo** si toca (intervalo configurable, 15 min por defecto).
 2. **Análisis IA** de noticias nuevas (cada 10 min, sólo noticias aún no analizadas).
 3. **Planificación de producción** (modos automático y supervisado): calcula huecos libres en las próximas 36 h + reserva, resta lo que ya está en producción/listo, respeta un tope diario y lanza hasta 3 producciones por ciclo.
-4. **Subidas**: vídeos `scheduled` cuya hora está a menos de `YOUTUBE_UPLOAD_LEAD_MINUTES` se suben como **privados con `publishAt`**, así YouTube los publica a la hora exacta aunque el servidor esté ocupado. Si la cuota del día no alcanza, esperan.
+4. **Subidas**: vídeos `scheduled` cuya hora está a menos de `YOUTUBE_UPLOAD_LEAD_MINUTES` (por defecto 7 días, es decir, en cuanto se aprueban) se suben como **privados con `publishAt`**, así YouTube los publica a la hora exacta aunque el servidor esté ocupado. Si la cuota del día no alcanza, esperan.
 5. **Estado de publicación** cada 15 min y **estadísticas** cada hora; **optimización** cada 6 h.
 
 El botón **DETENER AUTOMATIZACIÓN** congela todo el ciclo (no se rastrea, produce ni sube). Las acciones manuales del panel siguen funcionando.
