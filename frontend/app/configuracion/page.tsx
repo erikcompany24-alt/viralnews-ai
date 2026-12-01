@@ -12,10 +12,21 @@ export default function Configuracion() {
   const [c, setC] = useState<any>(null);
   const [newTime, setNewTime] = useState("12:00");
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(0);
   useEffect(() => { if (data && !c) setC(data.config); }, [data, c]);
+  // Guardado automático: cada cambio se guarda solo al segundo, sin tener que pulsar el botón.
+  useEffect(() => {
+    if (!dirty || !c) return;
+    const t = setTimeout(async () => {
+      setSaving(true);
+      try { await api("/settings", { method: "PUT", json: c }); toast("Guardado"); }
+      catch (e: any) { toast(e.message, "err"); } finally { setSaving(false); }
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !c) return <Loader2 className="animate-spin text-slate-500" />;
   const o = data.options;
-  const set = (k: string, v: any) => setC({ ...c, [k]: v });
+  const set = (k: string, v: any) => { setC({ ...c, [k]: v }); setDirty((d) => d + 1); };
   const toggleIn = (k: string, v: string) => set(k, c[k].includes(v) ? c[k].filter((x: string) => x !== v) : [...c[k], v]);
   const save = async () => {
     setSaving(true);
@@ -26,7 +37,7 @@ export default function Configuracion() {
   return (
     <div className="space-y-6">
       <PageHeader title="Configuración y automatización" subtitle="Todo se aplica en el siguiente ciclo del planificador (cada minuto)."
-        actions={<button className="btn-primary" onClick={save} disabled={saving}><Save size={16} /> {saving ? "Guardando…" : "Guardar cambios"}</button>} />
+        actions={<button className="btn-primary" onClick={save} disabled={saving}><Save size={16} /> {saving ? "Guardando…" : "Guardar (automático)"}</button>} />
 
       <Card title="Modo de funcionamiento">
         <div className="grid gap-3 md:grid-cols-3">

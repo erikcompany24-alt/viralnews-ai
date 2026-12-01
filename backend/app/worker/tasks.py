@@ -86,7 +86,15 @@ def plan_production(db, config):
         need = min(need, cap, 2 - in_prod)  # como mucho 2 vídeos fabricándose a la vez
     if need <= 0:
         return
-    for st in selection.pick_for_production(db, need):
+    picked = selection.pick_for_production(db, need)
+    if not picked and _due("last:nopick", 30):
+        _mark("last:nopick")
+        rs = selection.LAST_REASONS
+        log_event("pipeline", f"Esperando noticias nuevas que cumplan los criterios: de {rs.get('candidatas', 0)} analizadas recientes, "
+                  f"{rs.get('no_recomendada', 0)} no recomendadas por la IA, {rs.get('sin_contrastar', 0)} sin contrastar en "
+                  f"{config.get('min_sources', 2)} medios, {rs.get('puntuacion_baja', 0)} con puntuación < {rs.get('min_score', '?')} "
+                  f"y {rs.get('duplicada', 0)} ya usadas. Puedes bajar «Puntuación mínima» en Configuración.", db=db)
+    for st in picked:
         v = pipeline.create_video_for_story(db, st, config)
         log_event("pipeline", f"Noticia seleccionada para vídeo: {st.title}", story_id=st.id, video_id=v.id, db=db)
         db.commit()

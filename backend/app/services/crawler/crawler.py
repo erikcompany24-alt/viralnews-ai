@@ -109,6 +109,9 @@ def crawl_all(db: Session, only_source_id: int | None = None) -> dict:
     for src in srcs:
         if src.country not in config.get("countries", ["ES"]) and src.kind in ("google_news", "google_trends", "youtube_trending"):
             continue
+        last = src.last_fetch_at if (src.last_fetch_at is None or src.last_fetch_at.tzinfo) else src.last_fetch_at.replace(tzinfo=timezone.utc)
+        if not only_source_id and src.last_error and "429" in src.last_error and last and now - last < timedelta(minutes=60):
+            continue  # la fuente nos pidió ir más despacio: la dejamos descansar una hora
         try:
             items = fetch_source(src, config)
             n = ingest(db, src, items, src.is_signal_only, src.category, src.country, active)

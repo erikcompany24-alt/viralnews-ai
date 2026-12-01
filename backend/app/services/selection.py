@@ -131,9 +131,15 @@ def analyze_candidates(db: Session, limit: int = 15) -> int:
     return analyzed
 
 
+LAST_REASONS: dict = {}
+
+
 def pick_for_production(db: Session, n: int) -> list[Story]:
-    """Mejores noticias analizadas, verificadas y no duplicadas."""
+    """Mejores noticias analizadas, verificadas y no duplicadas.
+    En modo supervisado el umbral de puntuación es 20 puntos más bajo, porque cada vídeo pasa por tu revisión."""
     config = get_config(db)
+    min_score = config["min_score_auto"] - (20 if config.get("mode") == "supervised" else 0)
+    reasons = {"no_recomendada": 0, "sin_contrastar": 0, "puntuacion_baja": 0, "duplicada": 0}
     now = datetime.now(timezone.utc)
     cands = db.scalars(select(Story).where(Story.status == "analyzed",
                                            Story.first_seen >= now - timedelta(hours=config["max_story_age_hours"]))
@@ -142,11 +148,21 @@ def pick_for_production(db: Session, n: int) -> list[Story]:
     for st in cands:
         if len(chosen) >= n:
             break
-        if not st.verified or st.score < config["min_score_auto"] or not (st.ai_analysis or {}).get("recommended"):
+        if not (st.ai_analysis or {}).get("recommended"):
+            reasons["no_recomendada"] += 1
+            continue
+        if not st.verified:
+            reasons["sin_contrastar"] += 1
+            continue
+        if st.score < min_score:
+            reasons["puntuacion_baja"] += 1
             continue
         if sum(1 for x in st.videos if x.status == "failed") >= 2:
             continue
         if is_duplicate_of_produced(db, st) or any(similarity(tokens(st.title), tokens(c.title)) >= 0.5 for c in chosen):
+            reasons["duplicada"] += 1
             continue
         chosen.append(st)
+    LAST_REASONS.clear()
+    LAST_REASONS.update(reasons, candidatas=len(cands), elegidas=len(chosen), min_score=min_score)
     return chosen
