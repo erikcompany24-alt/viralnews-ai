@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { BarChart3, CalendarDays, Clapperboard, Cog, LayoutDashboard, LogOut, Menu, Newspaper, PlugZap, ScrollText, Sparkles, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Toaster } from "./ui";
 
@@ -22,6 +22,8 @@ const NAV = [
 export default function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState("");
+  useEffect(() => { fetch("/api/health").then((r) => r.json()).then((d) => setVersion(d.version || "")).catch(() => {}); }, []);
   if (path.startsWith("/login")) return <>{children}<Toaster /></>;
   const nav = (
     <nav className="flex flex-col gap-1">
@@ -47,7 +49,10 @@ export default function Shell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between border-r border-line bg-panel/60 p-4 backdrop-blur lg:flex">
         <div className="flex flex-col gap-8">{logo}{nav}</div>
-        <button onClick={logout} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 hover:text-slate-200"><LogOut size={16} /> Cerrar sesión</button>
+        <div>
+          <button onClick={logout} className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500 hover:text-slate-200"><LogOut size={16} /> Cerrar sesión</button>
+          <div className="px-3 text-[11px] text-slate-600">Versión {version || "…"}</div>
+        </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/80 px-4 py-3 backdrop-blur lg:hidden">

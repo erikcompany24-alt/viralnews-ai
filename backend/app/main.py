@@ -26,5 +26,19 @@ def startup():
         get_app_settings(db)
         seed_sources(db)
         secrets_store.apply(force=True, db=db)
+        _purge_rejected(db)
     finally:
         db.close()
+
+
+def _purge_rejected(db):
+    """Los vídeos rechazados con versiones anteriores se quedaban en la lista: ahora se eliminan del todo."""
+    from sqlalchemy import select
+    from app.models import Video
+    from app.services import pipeline
+    for v in db.scalars(select(Video).where(Video.status == "rejected")).all():
+        if v.story is not None:
+            v.story.status, v.story.discard_reason = "discarded", "Vídeo rechazado"
+        pipeline.delete_video_files(v)
+        db.delete(v)
+    db.commit()

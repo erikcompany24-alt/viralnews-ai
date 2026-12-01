@@ -171,7 +171,8 @@ def onboarding(db: Session = Depends(get_db)):
 
 @public.get("/health")
 def health():
-    return {"ok": True}
+    from app.version import APP_VERSION
+    return {"ok": True, "version": APP_VERSION}
 
 
 # ---------------- dashboard ----------------
