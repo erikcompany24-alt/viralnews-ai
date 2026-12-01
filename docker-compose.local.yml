@@ -1,0 +1,35 @@
+# GRATIS en tu propio ordenador (Windows, Mac o Linux) con Docker Desktop.
+# Abre http://localhost:10000 cuando arranque. No necesita dominio ni HTTPS:
+# Google acepta http://localhost para conectar YouTube.
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://shorts:shorts-local@db:5432/shorts
+      REDIS_URL: redis://redis:6379/0
+      MEDIA_DIR: /data/media
+      PUBLIC_BASE_URL: http://localhost:10000
+      API_BASE_URL: http://localhost:10000
+      TIMEZONE: Europe/Madrid
+      WORKER_CONCURRENCY: "2"
+    ports: ["127.0.0.1:10000:10000"]
+    volumes: [media:/data]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: shorts, POSTGRES_PASSWORD: shorts-local, POSTGRES_DB: shorts }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U shorts"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    restart: unless-stopped
+
+volumes: { pgdata: {}, redisdata: {}, media: {} }
