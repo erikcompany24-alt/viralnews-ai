@@ -455,13 +455,26 @@ def video_unschedule(vid: int, db: Session = Depends(get_db)):
 
 @api.post("/videos/{vid}/reject")
 def video_reject(vid: int, db: Session = Depends(get_db)):
+    """Rechazar = eliminar del todo: se borra de YouTube si ya estaba subido, se borran sus archivos y el registro,
+    y la noticia queda descartada para que la automatización no la vuelva a usar."""
     v = db.get(Video, vid) or _404()
-    if v.status in ("uploading", "uploaded", "published"):
-        raise HTTPException(400, "El vídeo ya está en YouTube")
-    v.status, v.scheduled_at, v.stage_detail = "rejected", None, "Rechazado"
-    pipeline.release_story(v.story, exclude_id=v.id)
+    if v.status == "uploading":
+        raise HTTPException(400, "Se está subiendo ahora mismo a YouTube. Espera a que termine y vuelve a rechazarlo.")
+    if v.youtube_video_id:
+        try:
+            youtube.delete_video(db, v.youtube_video_id)
+        except youtube.NeedsReconnect as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"No se pudo borrar de YouTube: {e}")
+    story, title, on_yt = v.story, v.title, bool(v.youtube_video_id)
+    if story is not None:
+        story.status, story.discard_reason = "discarded", "Vídeo rechazado"
+    pipeline.delete_video_files(v)
+    db.delete(v)
+    log_event("pipeline", f"Vídeo rechazado y eliminado: {title}" + (" (también de YouTube)" if on_yt else ""), db=db)
     db.commit()
-    return video_brief(v)
+    return {"ok": True}
 
 
 @api.delete("/videos/{vid}")

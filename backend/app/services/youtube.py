@@ -19,6 +19,7 @@ from app.security import decrypt, encrypt
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube",           # necesario para borrar vídeos rechazados
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
 ]
@@ -246,3 +247,20 @@ def refresh_stats(db: Session) -> int:
         db.add(VideoStats(video_id=by_yt[yid].id, **s))
     db.commit()
     return len(stats)
+
+
+class NeedsReconnect(Exception):
+    pass
+
+
+def delete_video(db: Session, yt_id: str) -> None:
+    """Borra un vídeo del canal (cuesta 50 unidades de cuota). Si ya no existe en YouTube, no es error."""
+    spend(db, 50, check=False)
+    try:
+        client(db).videos().delete(id=yt_id).execute()
+    except HttpError as e:
+        if e.resp.status == 404:
+            return
+        if e.resp.status in (401, 403) and ("insufficient" in str(e).lower() or "scope" in str(e).lower() or "permission" in str(e).lower()):
+            raise NeedsReconnect("Para borrar vídeos de YouTube, vuelve a conectar el canal (Integraciones → Desconectar → Conectar mi canal) y acepta el nuevo permiso.")
+        raise

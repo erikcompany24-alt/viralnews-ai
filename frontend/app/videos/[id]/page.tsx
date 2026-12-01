@@ -27,6 +27,8 @@ export default function VideoDetail() {
   const save = () => run(() => api(`/videos/${v.id}`, { method: "PATCH", json: { title: edit.title, description: edit.description, hashtags: edit.hashtags.split(/\s+/).filter(Boolean), segments: edit.segments } }), "Cambios guardados");
   const regen = (from_step: string) => run(() => api(`/videos/${v.id}/regenerate`, { method: "POST", json: { from_step } }), "Regenerando vídeo");
   const approve = () => run(() => api(`/videos/${v.id}/approve`, { method: "POST", json: { scheduled_at: when || null } }), "Vídeo aprobado y programado");
+  const reject = () => confirm(v.youtube_video_id ? "¿Rechazar este vídeo? Se borrará de YouTube y de la app, y no se puede deshacer." : "¿Rechazar este vídeo? Se eliminará de la app y la noticia no se volverá a usar.")
+    && run(async () => { await api(`/videos/${v.id}/reject`, { method: "POST" }); router.push("/videos"); }, "Vídeo rechazado y eliminado");
   const qc = v.qc_report;
   return (
     <div className="space-y-6">
@@ -42,6 +44,7 @@ export default function VideoDetail() {
         </div>
         <div className="flex flex-wrap gap-2">
           {v.youtube_video_id && <a className="btn-ghost" target="_blank" rel="noreferrer" href={`https://youtube.com/shorts/${v.youtube_video_id}`}><ExternalLink size={16} /> Ver en YouTube</a>}
+          {locked && v.status !== "uploading" && <button className="btn-ghost text-rose-300" disabled={busy} onClick={reject}><XCircle size={16} /> Rechazar y borrar de YouTube</button>}
           {!locked && <button className="btn-danger" disabled={busy} onClick={() => confirm("¿Eliminar este vídeo y sus archivos?") && run(async () => { await api(`/videos/${v.id}`, { method: "DELETE" }); router.push("/videos"); }, "Vídeo eliminado")}><Trash2 size={16} /></button>}
         </div>
       </div>
@@ -62,7 +65,7 @@ export default function VideoDetail() {
                 <button className="btn-primary" disabled={busy} onClick={approve}><CalendarClock size={16} /> {v.status === "scheduled" ? "Reprogramar" : "Aprobar y programar"}</button>
                 <button className="btn-ghost" disabled={busy} onClick={() => confirm("¿Subir y publicar ahora en YouTube?") && run(() => api(`/videos/${v.id}/publish-now`, { method: "POST" }), "Subida iniciada")}><Send size={16} /> Publicar ahora</button>
                 {v.status === "scheduled" && <button className="btn-ghost" disabled={busy} onClick={() => run(() => api(`/videos/${v.id}/unschedule`, { method: "POST" }), "Desprogramado")}><X size={16} /> Desprogramar</button>}
-                <button className="btn-ghost text-rose-300" disabled={busy} onClick={() => run(() => api(`/videos/${v.id}/reject`, { method: "POST" }), "Vídeo rechazado")}><XCircle size={16} /> Rechazar</button>
+                <button className="btn-ghost text-rose-300" disabled={busy} onClick={reject}><XCircle size={16} /> Rechazar</button>
               </div>
               {v.scheduled_at && <p className="mt-3 text-xs text-cyan-300">Programado para {fmtDate(v.scheduled_at, { dateStyle: "full", timeStyle: "short" })}</p>}
             </Card>
