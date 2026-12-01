@@ -222,3 +222,41 @@ def structured(prompt: str, schema: type[T], system: str, fast: bool = False, ef
             break
         time.sleep(30 if rnd == 0 else 90)
     raise RuntimeError("Todos los proveedores de IA fallaron: " + " | ".join(errors)[-1500:])
+
+
+def image_matches(image_path: str, scene_text: str, entity: str = "") -> int | None:
+    """Puntúa de 0 a 10 si una imagen encaja con lo que se narra en la escena (Gemini con visión, gratis).
+    Devuelve None si no se puede comprobar (sin clave de Gemini o error): en ese caso no se bloquea nada."""
+    import base64
+    import io
+
+    from PIL import Image
+    s = get_settings()
+    if not s.gemini_api_key:
+        return None
+    try:
+        img = Image.open(image_path).convert("RGB")
+        img.thumbnail((512, 512))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=80)
+        b64 = base64.b64encode(buf.getvalue()).decode()
+    except Exception:  # noqa: BLE001
+        return None
+    who = f" La escena trata de «{entity}»: si la imagen muestra claramente a otra persona o lugar distinto, puntúa 0." if entity else ""
+    prompt = ("Eres editor de vídeo de un canal de noticias. Esta imagen se mostrará mientras el narrador dice: "
+              f"«{scene_text[:500]}».{who} ¿Encaja la imagen con lo que se dice? Una imagen genérica pero coherente "
+              "(p. ej. un hospital cuando se habla de sanidad) vale 6-7; una imagen sin relación, engañosa, de croma, "
+              "con marcas de agua o texto que contradiga, vale 0-3. Responde solo JSON: {\"score\": <0-10>, \"reason\": \"...\"}")
+    body = {"contents": [{"role": "user", "parts": [{"inline_data": {"mime_type": "image/jpeg", "data": b64}}, {"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0, "maxOutputTokens": 200}}
+    for m in ("gemini-flash-lite-latest", "gemini-flash-latest", "gemini-2.5-flash-lite"):
+        try:
+            data = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent",
+                         {"x-goog-api-key": s.gemini_api_key}, body)
+            parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts", [])
+            txt = "".join(p.get("text", "") for p in parts)
+            i, j = txt.find("{"), txt.rfind("}")
+            return max(0, min(10, int(json.loads(txt[i:j + 1])["score"])))
+        except Exception:  # noqa: BLE001
+            continue
+    return None

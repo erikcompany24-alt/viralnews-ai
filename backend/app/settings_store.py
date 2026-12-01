@@ -52,6 +52,7 @@ DEFAULTS: dict = {
     "music_volume_db": -20,
     "sfx_enabled": True,
     "allow_ai_images": True,
+    "visual_ai_check": True,             # la IA (Gemini, gratis) comprueba que cada imagen encaja con lo que se narra
     "min_sources": 2,                    # verificación: medios distintos que cuentan la noticia
     "max_story_age_hours": 24,
     "min_score_auto": 55,                # puntuación mínima para producción automática

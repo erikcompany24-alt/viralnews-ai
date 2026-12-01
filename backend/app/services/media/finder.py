@@ -59,6 +59,18 @@ def looks_like_chroma(path: str, kind: str) -> bool:
         return False
 
 
+def _frame_for_check(path: str, kind: str) -> str | None:
+    if kind != "video":
+        return path
+    import subprocess
+    out = f"{path}.check.jpg"
+    try:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1", "-i", path, "-frames:v", "1", out], check=True, timeout=60)
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _search(kind_pref: str, q: str) -> list[P.Candidate]:
     order = ([P.pexels_videos, P.pixabay_videos, P.pexels_photos, P.pixabay_photos, P.unsplash_photos, P.wikimedia_photos]
              if kind_pref == "video" else
@@ -92,26 +104,50 @@ def find_assets_for_scene(db: Session, video: Video, scene_index: int, seg: dict
         return graphic_asset("gráfico solicitado por el guion")
 
     if vtype in ("photo", "video"):
+        from app.services import llm
+        from app.settings_store import get_config
+        check = get_config(db).get("visual_ai_check", True)
+        scene_text = f"{seg.get('on_screen_text', '')}. {seg['narration']}"
         kind_pref = "video" if (vtype == "video" or prefer_video) else "photo"
-        for c in _search(kind_pref, vis["search_query_en"]):
+        entity = (vis.get("entity") or "").strip()
+        cands: list[P.Candidate] = []
+        if entity:  # personas públicas, lugares u organizaciones concretas: foto libre de Wikimedia primero
+            try:
+                cands += P.wikimedia_photos(entity, 4)
+            except Exception:  # noqa: BLE001
+                pass
+        for q in (vis.get("search_query_en"), vis.get("search_query_alt")):
+            if q:
+                cands += _search(kind_pref, q)
+        checked = 0
+        for c in cands:
             if (c.provider, c.external_id) in used:
                 continue
             if c.kind == "video" and c.duration and c.duration < 3:
                 continue
             if _bad_tags(c):
                 continue
+            if checked >= 5:
+                break
             ext = ".mp4" if c.kind == "video" else ".jpg"
             try:
-                path = P.download(c, f"{dest_base}{ext}")
+                path = P.download(c, f"{dest_base}_{checked}{ext}")
             except Exception:  # noqa: BLE001
                 continue
-            if looks_like_chroma(path, c.kind):
-                used.add((c.provider, c.external_id))
-                continue
             used.add((c.provider, c.external_id))
+            if looks_like_chroma(path, c.kind):
+                continue
+            checked += 1
+            if check:
+                frame = _frame_for_check(path, c.kind)
+                score = llm.image_matches(frame, scene_text, entity) if frame else None
+                if score is not None and score < 6:
+                    log_event("recursos", f"Imagen descartada (no encaja con la escena, {score}/10): {c.source_url}", video_id=video.id)
+                    continue
             return Asset(scene_index=scene_index, kind=c.kind, provider=c.provider, external_id=c.external_id,
                          source_url=c.source_url, local_path=path, license=c.license, license_url=c.license_url,
-                         author=c.author, attribution_required=c.attribution_required, query=vis["search_query_en"])
+                         author=c.author, attribution_required=c.attribution_required,
+                         query=(entity or vis.get("search_query_en") or "")[:500])
 
     if allow_ai and vis.get("ai_prompt"):
         try:
@@ -123,4 +159,4 @@ def find_assets_for_scene(db: Session, video: Video, scene_index: int, seg: dict
         except Exception as e:  # noqa: BLE001
             log_event("recursos", f"Fallo generando imagen IA: {e}", "warning", video_id=video.id)
 
-    return graphic_asset("sin material con licencia disponible: gráfico original")
+    return graphic_asset("ninguna imagen con licencia encajaba con la escena: gráfico original con el texto")

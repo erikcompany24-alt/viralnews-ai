@@ -13,7 +13,9 @@ WORDS_PER_SECOND = 2.6   # ritmo de narrador de Shorts en español
 class Visual(BaseModel):
     type: Literal["photo", "video", "graphic", "ai_image"] = Field(
         description="photo/video = buscar en bancos con licencia; graphic = rótulo/dato animado; ai_image = recreación IA")
-    search_query_en: str = Field(description="2-4 palabras en inglés para bancos de imágenes (genéricas: lugares, objetos, acciones)")
+    search_query_en: str = Field(description="2-5 palabras en inglés que describan LO QUE SE VE y encaje con lo que se narra en esta escena (p. ej. 'hospital emergency room', 'oil tanker at sea'); nada abstracto")
+    search_query_alt: str = Field(default="", description="Otra búsqueda en inglés, más general, por si la primera no da resultados")
+    entity: str = Field(default="", description="Si la escena habla de una persona pública, lugar, edificio u organización concretos, su nombre exacto (p. ej. 'Michael Caine', 'Torre Eiffel', 'Naciones Unidas') para buscar su foto con licencia libre en Wikimedia Commons; vacío si no aplica")
     ai_prompt: str = Field(description="Prompt en inglés para generar una ilustración si no hay material; sin personas reales identificables ni logos")
     graphic_value: str = Field(default="", description="Para graphic: el dato grande (p. ej. '3.000 M€', '87%')")
     graphic_label: str = Field(default="", description="Para graphic: etiqueta breve del dato")
@@ -59,8 +61,10 @@ Escribes en español de España, natural, oral y entretenido; nunca suenas robó
 Primer segundo = gancho irresistible. Cada frase debe empujar a seguir viendo.
 Rigor absoluto: usa sólo hechos presentes en las fuentes proporcionadas; si algo es una estimación o está en disputa, dilo.
 No inventes cifras, nombres, citas ni fechas. No hagas clickbait engañoso.
-Para visuales: prefiere photo/video con búsquedas genéricas (los bancos libres no tienen fotos de la noticia concreta);
-usa graphic para cifras y ai_image sólo para ilustrar conceptos o recreaciones (se etiquetarán como IA)."""
+Para visuales: cada escena debe mostrar algo que tenga que ver con lo que se está diciendo en ese momento.
+Si se habla de una persona pública, lugar u organización concretos, pon su nombre en entity (se buscará su foto libre en Wikimedia).
+Si no, usa búsquedas concretas y visuales en inglés (qué se ve, no ideas abstractas). Usa graphic para cifras y fechas,
+y también cuando la escena sea abstracta y ninguna imagen de archivo encajaría. ai_image sólo para conceptos o recreaciones (se etiquetan como IA)."""
 
 
 def sources_block(story: Story) -> str:

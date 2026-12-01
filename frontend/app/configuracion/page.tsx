@@ -146,6 +146,7 @@ export default function Configuracion() {
         </div>
         <div className="mt-4 flex flex-wrap gap-6 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" checked={c.allow_ai_images} onChange={(e) => set("allow_ai_images", e.target.checked)} /> Generar imágenes IA si no hay material (se etiquetan)</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={c.visual_ai_check} onChange={(e) => set("visual_ai_check", e.target.checked)} /> Revisar con IA que cada imagen encaja con lo que se narra (Gemini, gratis)</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={c.music_enabled} onChange={(e) => set("music_enabled", e.target.checked)} /> Música de fondo</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={c.sfx_enabled} onChange={(e) => set("sfx_enabled", e.target.checked)} /> Efectos de sonido en transiciones</label>
           <label className="flex items-center gap-2">Volumen música <input type="number" className="input w-20" value={c.music_volume_db} onChange={(e) => set("music_volume_db", +e.target.value)} /> dB</label>
