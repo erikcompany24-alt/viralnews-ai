@@ -28,6 +28,7 @@ class Candidate:
     width: int = 0
     height: int = 0
     duration: float = 0
+    tags: str = ""           # palabras clave / título del banco, para filtrar material no apto (croma, etc.)
 
 
 def pexels_photos(q: str, n: int = 8) -> list[Candidate]:
@@ -38,7 +39,7 @@ def pexels_photos(q: str, n: int = 8) -> list[Candidate]:
                   headers={"Authorization": key}, timeout=20)
     r.raise_for_status()
     return [Candidate("photo", "pexels", str(p["id"]), p["src"]["large2x"], p["url"], "Pexels License",
-                      "https://www.pexels.com/license/", p.get("photographer", ""), False, p["width"], p["height"])
+                      "https://www.pexels.com/license/", p.get("photographer", ""), False, p["width"], p["height"], 0, f'{p.get("alt", "")} {p["url"]}')
             for p in r.json().get("photos", [])]
 
 
@@ -57,7 +58,7 @@ def pexels_videos(q: str, n: int = 8) -> list[Candidate]:
         best = min(files, key=lambda f: abs(f["width"] - 1080) + (0 if f["height"] >= f["width"] else 600))
         out.append(Candidate("video", "pexels", str(v["id"]), best["link"], v["url"], "Pexels License",
                              "https://www.pexels.com/license/", (v.get("user") or {}).get("name", ""), False,
-                             best["width"], best["height"], v.get("duration", 0)))
+                             best["width"], best["height"], v.get("duration", 0), v.get("url", "")))
     return out
 
 
@@ -68,7 +69,7 @@ def pixabay_photos(q: str, n: int = 8) -> list[Candidate]:
     r = httpx.get("https://pixabay.com/api/", params={"key": key, "q": q, "per_page": max(3, n), "safesearch": "true", "image_type": "photo"}, timeout=20)
     r.raise_for_status()
     return [Candidate("photo", "pixabay", str(h["id"]), h["largeImageURL"], h["pageURL"], "Pixabay Content License",
-                      "https://pixabay.com/service/license-summary/", h.get("user", ""), False, h["imageWidth"], h["imageHeight"])
+                      "https://pixabay.com/service/license-summary/", h.get("user", ""), False, h["imageWidth"], h["imageHeight"], 0, h.get("tags", ""))
             for h in r.json().get("hits", [])]
 
 
@@ -84,7 +85,7 @@ def pixabay_videos(q: str, n: int = 8) -> list[Candidate]:
         if not f or not f.get("url"):
             continue
         out.append(Candidate("video", "pixabay", str(h["id"]), f["url"], h["pageURL"], "Pixabay Content License",
-                             "https://pixabay.com/service/license-summary/", h.get("user", ""), False, f["width"], f["height"], h.get("duration", 0)))
+                             "https://pixabay.com/service/license-summary/", h.get("user", ""), False, f["width"], f["height"], h.get("duration", 0), h.get("tags", "")))
     return out
 
 
