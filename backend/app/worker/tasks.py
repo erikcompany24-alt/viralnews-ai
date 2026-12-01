@@ -80,7 +80,8 @@ def plan_production(db, config):
         cap = int(config["videos_per_day"] * 1.5) + config["production_buffer"] - created_24h
         need = min(need, cap, 3)  # máx. 3 nuevas producciones por tick
     else:
-        need = int(config.get("review_queue_max", 10)) - in_prod - ready
+        qmax = int(config.get("review_queue_max") or 0)
+        need = (qmax - in_prod - ready) if qmax > 0 else 2  # 0 = sin límite de pendientes
         cap = int(config.get("max_created_per_day", 20)) - created_24h
         need = min(need, cap, 2 - in_prod)  # como mucho 2 vídeos fabricándose a la vez
     if need <= 0:
@@ -94,7 +95,9 @@ def plan_production(db, config):
 
 def expire_unreviewed(db, config) -> int:
     """Vídeos pendientes de revisar cuya noticia ya no es actual: se eliminan para no publicar noticias viejas."""
-    hours = int(config.get("review_expiry_hours", 24))
+    hours = int(config.get("review_expiry_hours") or 0)
+    if hours <= 0:
+        return 0  # 0 = no caducan nunca
     limit = datetime.now(timezone.utc) - timedelta(hours=hours)
     n = 0
     for v in db.scalars(select(Video).where(Video.status == "pending_review")).all():

@@ -46,3 +46,22 @@ def test_unreviewed_expire(monkeypatch):
     assert tasks.expire_unreviewed(db, _cfg(review_expiry_hours=24)) >= 1
     assert db.get(Video, vid) is None and db.get(Story, st.id).status == "discarded"
     db.close()
+
+
+def test_zero_means_unlimited(monkeypatch):
+    init_db()
+    db = SessionLocal()
+    db.query(Video).delete(); db.commit()
+    made = []
+    stories = [Story(title=f"Sin límite {i}", summary="", category="ciencia", source_count=3, verified=True, status="analyzed",
+                     first_seen=datetime.now(timezone.utc) - timedelta(hours=100)) for i in range(15)]
+    db.add_all(stories); db.commit()
+    for st in stories[:12]:
+        db.add(Video(story_id=st.id, status="pending_review", title=st.title))
+    db.commit()
+    monkeypatch.setattr(selection, "pick_for_production", lambda db_, n: stories[12:12 + n])
+    monkeypatch.setattr(tasks.produce_video, "delay", lambda vid, *a: made.append(vid))
+    tasks.plan_production(db, _cfg(review_queue_max=0, max_created_per_day=50))
+    assert len(made) == 2
+    assert tasks.expire_unreviewed(db, _cfg(review_expiry_hours=0)) == 0
+    db.close()
