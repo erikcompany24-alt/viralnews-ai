@@ -158,7 +158,7 @@ def onboarding(db: Session = Depends(get_db)):
     s = get_settings()
     cfg = get_config(db)
     steps = [
-        {"key": "claude", "title": "Conecta la IA (Claude)", "done": llm.is_configured(), "href": "/integraciones#claves"},
+        {"key": "ai", "title": "Conecta la IA gratis (Gemini)", "done": llm.is_configured(), "href": "/integraciones#claves"},
         {"key": "google", "title": "Pega las credenciales de Google para YouTube", "done": youtube.oauth_configured(), "href": "/integraciones#youtube"},
         {"key": "channel", "title": "Conecta tu canal de YouTube", "done": bool(youtube.account(db)), "href": "/integraciones#youtube"},
         {"key": "images", "title": "Añade un banco de imágenes gratis (Pexels)", "done": bool(s.pexels_api_key or s.pixabay_api_key), "href": "/integraciones#claves"},
@@ -298,7 +298,7 @@ def story(sid: int, db: Session = Depends(get_db)):
 def story_produce(sid: int, db: Session = Depends(get_db)):
     s = db.get(Story, sid) or _404()
     if not llm.is_configured():
-        raise HTTPException(400, "IA de texto pendiente de configuración (ANTHROPIC_API_KEY)")
+        raise HTTPException(400, "IA de texto pendiente de configuración: añade la clave gratuita de Gemini en Integraciones")
     v = pipeline.create_video_for_story(db, s, get_config(db))
     log_event("pipeline", f"Producción manual solicitada: {s.title}", story_id=s.id, video_id=v.id, db=db)
     db.commit()
@@ -654,8 +654,8 @@ def integrations_status(db: Session) -> list[dict]:
     tts = provider_status()
     acc = youtube.account(db)
     return [
-        {"key": "anthropic", "name": "IA de texto (Claude)", "configured": llm.is_configured(), "required": True, "paid": True,
-         "env": ["ANTHROPIC_API_KEY"], "detail": f"Modelo: {s.llm_model} · cribado: {s.llm_model_fast}"},
+        {"key": "anthropic", "name": "IA de texto (Gemini / Groq / Claude)", "configured": llm.is_configured(), "required": True, "paid": False,
+         "env": ["GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY"], "detail": f"En uso: {llm.describe()}"},
         {"key": "youtube_oauth", "name": "YouTube (OAuth 2.0)", "configured": youtube.oauth_configured(), "required": True, "paid": False,
          "env": ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"],
          "detail": (f"Canal conectado: {acc.channel_title}" if acc else "Canal no conectado"), "connected": bool(acc)},

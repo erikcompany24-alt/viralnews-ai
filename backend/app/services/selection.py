@@ -85,7 +85,7 @@ def analyze_candidates(db: Session, limit: int = 15) -> int:
     if not pool:
         return 0
     if not llm.is_configured():
-        log_event("ia", "Análisis IA pendiente de configuración (falta ANTHROPIC_API_KEY). Las noticias se quedan en 'detectada'.", "warning", db=db)
+        log_event("ia", "Análisis IA pendiente de configuración (añade la clave gratuita de Gemini en Integraciones). Las noticias se quedan en 'detectada'.", "warning", db=db)
         db.commit()
         return 0
     hints = learned.get("editorial_hints", "")

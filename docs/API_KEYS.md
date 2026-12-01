@@ -7,7 +7,9 @@ Precios orientativos a diciembre de 2026: **compruébalos siempre en la web del 
 
 | Servicio | Variable(s) | ¿Imprescindible? | Coste | Alternativa gratuita |
 |---|---|---|---|---|
-| Claude (Anthropic) | `ANTHROPIC_API_KEY` | **Sí** (selección y guiones) | De pago por uso | — (puedes abaratar con `LLM_MODEL_FAST=claude-haiku-5-5`) |
+| **Google Gemini** | `GEMINI_API_KEY` | **Sí, una de las tres IA** | **Gratis** (con límites diarios) | — |
+| Groq | `GROQ_API_KEY` | No (reserva automática) | Gratis (con límites) | — |
+| Claude (Anthropic) | `ANTHROPIC_API_KEY` | No (mejor calidad) | De pago por uso | Gemini / Groq |
 | YouTube OAuth | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | **Sí** (publicar) | Gratis | — |
 | YouTube API key | `YOUTUBE_API_KEY` | No (tendencias) | Gratis | — |
 | Voz ElevenLabs | `ELEVENLABS_API_KEY` | No | Suscripción | Edge TTS / Piper |
@@ -23,7 +25,13 @@ Sin clave y ya activos: Google News RSS, RSS de medios, Google Trends RSS, GDELT
 
 ---
 
-## 1. Claude · `ANTHROPIC_API_KEY` (imprescindible)
+## 1. IA de texto
+
+**Gratis — Google Gemini** (`GEMINI_API_KEY`): entra en https://aistudio.google.com/app/apikey con tu cuenta de Google → *Create API key* → pégala en *Integraciones*. El plan gratuito tiene límites de peticiones por minuto y día (de sobra para unos pocos vídeos diarios) y Google puede usar lo enviado para mejorar sus productos. Modelo por defecto `gemini-flash-latest` (cámbialo en el panel si Google lo renombra).
+
+**Gratis — Groq** (`GROQ_API_KEY`), de reserva: https://console.groq.com/keys. Si Gemini da error de límite, la app usa Groq automáticamente.
+
+### Claude (opcional, de pago) · `ANTHROPIC_API_KEY`
 1. Entra en https://console.anthropic.com → *Settings → API Keys* → **Create Key**.
 2. Añade método de pago y un límite de gasto mensual (*Limits*).
 3. Pégala en el panel: *Integraciones → Inteligencia artificial*.

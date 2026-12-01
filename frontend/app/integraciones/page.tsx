@@ -5,7 +5,7 @@ import { Badge, Card, PageHeader, Progress, toast } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 
 const GROUPS: { title: string; desc: string; keys: string[] }[] = [
-  { title: "Inteligencia artificial (imprescindible)", desc: "Elige las noticias, escribe y revisa los guiones.", keys: ["anthropic_api_key", "llm_model", "llm_model_fast"] },
+  { title: "Inteligencia artificial (imprescindible · gratis con Gemini)", desc: "Elige las noticias, escribe y revisa los guiones. Con la clave gratuita de Gemini basta; Groq (también gratis) entra solo si Gemini llega a su límite. Claude es opcional y de pago.", keys: ["gemini_api_key", "groq_api_key", "anthropic_api_key", "llm_provider", "gemini_model", "groq_model", "llm_model", "llm_model_fast"] },
   { title: "Imágenes y vídeos con licencia (gratis)", desc: "Con al menos Pexels los vídeos tendrán fotos y clips reales.", keys: ["pexels_api_key", "pixabay_api_key", "unsplash_access_key"] },
   { title: "Voz e imágenes IA (opcional, de pago)", desc: "Sin esto se usa la voz gratuita Edge TTS y gráficos propios.", keys: ["elevenlabs_api_key", "openai_api_key"] },
   { title: "Más fuentes de noticias (opcional)", desc: "Google News, medios, Trends y GDELT ya funcionan sin clave.", keys: ["youtube_api_key", "reddit_client_id", "reddit_client_secret", "newsapi_key"] },
@@ -107,8 +107,8 @@ export default function Integraciones() {
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {g.keys.filter((k) => byKey[k]).map((k) => <SecretField key={k} item={byKey[k]} onSaved={saved} />)}
             </div>
-            {g.keys.includes("anthropic_api_key") && byKey.anthropic_api_key?.set && (
-              <button className="btn-ghost mt-3 text-xs" disabled={testing === "anthropic"} onClick={() => test("anthropic")}>{testing === "anthropic" ? "Probando…" : "Probar conexión con Claude"}</button>
+            {g.keys.includes("gemini_api_key") && (byKey.gemini_api_key?.set || byKey.groq_api_key?.set || byKey.anthropic_api_key?.set) && (
+              <button className="btn-ghost mt-3 text-xs" disabled={testing === "anthropic"} onClick={() => test("anthropic")}>{testing === "anthropic" ? "Probando…" : "Probar la IA"}</button>
             )}
             {g.keys.includes("elevenlabs_api_key") && byKey.elevenlabs_api_key?.set && (
               <button className="btn-ghost mt-3 text-xs" disabled={testing === "tts_elevenlabs"} onClick={() => test("tts_elevenlabs")}>Ver mis voces de ElevenLabs</button>

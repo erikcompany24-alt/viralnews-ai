@@ -14,9 +14,14 @@ from app.security import decrypt, encrypt
 
 # clave -> (etiqueta, ¿es secreta?, enlace para conseguirla)
 EDITABLE: dict[str, tuple[str, bool, str]] = {
-    "anthropic_api_key": ("Clave de API de Claude (Anthropic)", True, "https://console.anthropic.com/settings/keys"),
-    "llm_model": ("Modelo principal de IA", False, ""),
-    "llm_model_fast": ("Modelo de IA para cribado", False, ""),
+    "gemini_api_key": ("Clave de Google Gemini (gratis)", True, "https://aistudio.google.com/app/apikey"),
+    "groq_api_key": ("Clave de Groq (gratis, reserva)", True, "https://console.groq.com/keys"),
+    "anthropic_api_key": ("Clave de Claude (de pago, opcional)", True, "https://console.anthropic.com/settings/keys"),
+    "llm_provider": ("Proveedor de IA (auto, gemini, groq, anthropic)", False, ""),
+    "gemini_model": ("Modelo de Gemini", False, "https://ai.google.dev/gemini-api/docs/models"),
+    "groq_model": ("Modelo de Groq", False, "https://console.groq.com/docs/models"),
+    "llm_model": ("Modelo de Claude (guiones)", False, ""),
+    "llm_model_fast": ("Modelo de Claude (cribado)", False, ""),
     "youtube_client_id": ("ID de cliente OAuth de Google", False, "https://console.cloud.google.com/apis/credentials"),
     "youtube_client_secret": ("Secreto de cliente OAuth de Google", True, "https://console.cloud.google.com/apis/credentials"),
     "youtube_api_key": ("Clave de API de YouTube (tendencias)", True, "https://console.cloud.google.com/apis/credentials"),

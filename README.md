@@ -6,7 +6,12 @@ narra, monta un vídeo vertical 1080×1920 con material con licencia, revisa la 
 - Arquitectura completa: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
 - Claves necesarias, cómo conseguirlas, costes y alternativas gratis: [`docs/API_KEYS.md`](docs/API_KEYS.md)
 
-## Ponerla en Internet en 10 minutos (recomendado)
+## Gratis: Oracle Cloud + Gemini (recomendado si no quieres pagar nada)
+
+Servidor gratuito de Oracle, IA gratuita de Gemini (con Groq de reserva), voz Edge TTS y bancos de imágenes gratis.
+Guía sin terminal: [`docs/GRATIS.md`](docs/GRATIS.md) (usa `deploy/oracle-cloud-init.sh` y `docker-compose.free.yml`).
+
+## De pago y más sencillo: Render en 10 minutos
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=REPO_URL)
 
