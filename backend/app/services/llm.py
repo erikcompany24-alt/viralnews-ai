@@ -89,13 +89,49 @@ def _post(url, headers, body):
     return r.json()
 
 
+class _ModelGone(Exception):
+    pass
+
+
+def _models(primary: str, fallbacks: list[str]) -> list[str]:
+    return [primary] + [m for m in fallbacks if m != primary]
+
+
+GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+GROQ_FALLBACKS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+
+
+def _try_models(models, call):
+    """Prueba los modelos en orden: si uno ya no existe (404) o no tiene cuota gratuita (429 con límite 0), pasa al siguiente."""
+    errs = []
+    for m in models:
+        try:
+            return call(m)
+        except _ModelGone as e:
+            errs.append(f"{m}: {e}")
+    raise RuntimeError("Ningún modelo disponible: " + " | ".join(errs)[:900])
+
+
+def _post_model(url, headers, body):
+    try:
+        return _post(url, headers, body)
+    except RuntimeError as e:
+        if str(e).startswith("HTTP 404"):
+            raise _ModelGone(str(e)[:300])
+        raise
+    except _Retryable as e:
+        if "HTTP 429" in str(e) and ("limit: 0" in str(e) or "limit\":0" in str(e).replace(" ", "")):
+            raise _ModelGone(str(e)[:300])
+        raise
+
+
 def _gemini_text(prompt, system):
     s = get_settings()
-    data = _post(f"https://generativelanguage.googleapis.com/v1beta/models/{s.gemini_model}:generateContent",
-                 {"x-goog-api-key": s.gemini_api_key},
-                 {"systemInstruction": {"parts": [{"text": system}]},
-                  "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                  "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8, "maxOutputTokens": 16000}})
+    body = {"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8, "maxOutputTokens": 16000}}
+    data = _try_models(_models(s.gemini_model, GEMINI_FALLBACKS), lambda m: _post_model(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", {"x-goog-api-key": s.gemini_api_key}, body))
     cand = (data.get("candidates") or [{}])[0]
     if cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
         raise LLMRefused("Gemini bloqueó la respuesta por sus filtros de seguridad")
@@ -104,9 +140,10 @@ def _gemini_text(prompt, system):
 
 def _groq_text(prompt, system):
     s = get_settings()
-    data = _post("https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {s.groq_api_key}"},
-                 {"model": s.groq_model, "temperature": 0.7, "response_format": {"type": "json_object"},
-                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]})
+    data = _try_models(_models(s.groq_model, GROQ_FALLBACKS), lambda m: _post_model(
+        "https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {s.groq_api_key}"},
+        {"model": m, "temperature": 0.7, "response_format": {"type": "json_object"},
+         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}))
     return data["choices"][0]["message"]["content"]
 
 
@@ -139,5 +176,11 @@ def structured(prompt: str, schema: type[T], system: str, fast: bool = False, ef
                 return _json_provider(_groq_text, prompt, schema, system)
             except _Retryable as e:
                 errors.append(f"{p}: {e}")
-                time.sleep(5 * (attempt + 1))
-    raise RuntimeError("Todos los proveedores de IA fallaron o alcanzaron su límite gratuito: " + " | ".join(errors)[:1500])
+                if attempt == 0:
+                    time.sleep(5)
+            except LLMNotConfigured:
+                raise
+            except Exception as e:  # error no recuperable en este proveedor: probamos el siguiente
+                errors.append(f"{p}: {e}")
+                break
+    raise RuntimeError("Todos los proveedores de IA fallaron: " + " | ".join(errors)[:1500])

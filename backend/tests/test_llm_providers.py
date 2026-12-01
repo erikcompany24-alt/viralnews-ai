@@ -50,3 +50,29 @@ def test_not_configured(monkeypatch):
         monkeypatch.setattr(s, k, "")
     with pytest.raises(llm.LLMNotConfigured):
         llm.structured("x", Out, "y")
+
+
+def test_retired_groq_model_falls_back(keys, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "groq_model", "llama-3.3-70b-versatile")
+    monkeypatch.setattr(s, "llm_provider", "groq")
+    monkeypatch.setattr(s, "gemini_api_key", "")
+    used = []
+
+    def fake_post(url, headers, body):
+        used.append(body["model"])
+        if body["model"] == "llama-3.3-70b-versatile":
+            raise RuntimeError('HTTP 404: {"error":{"code":"model_not_found"}}')
+        return {"choices": [{"message": {"content": '{"ok": true, "items": []}'}}]}
+    monkeypatch.setattr(llm, "_post", fake_post)
+    assert llm.structured("hola", Out, "sys").ok
+    assert used == ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
+
+
+def test_hard_error_moves_to_next_provider_and_reports_all(keys, monkeypatch):
+    def fake_post(url, headers, body):
+        raise RuntimeError("HTTP 400: clave no válida")
+    monkeypatch.setattr(llm, "_post", fake_post)
+    with pytest.raises(RuntimeError) as e:
+        llm.structured("hola", Out, "sys")
+    assert "gemini:" in str(e.value) and "groq:" in str(e.value)

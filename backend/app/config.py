@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""                   # GRATIS en Google AI Studio
     gemini_model: str = "gemini-flash-latest"
     groq_api_key: str = ""                     # GRATIS en console.groq.com
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
     anthropic_api_key: str = ""
     llm_model: str = "claude-opus-5-5"
     llm_model_fast: str = "claude-opus-5-5"   # cribado masivo; puede usar claude-haiku-5-5 para abaratar
