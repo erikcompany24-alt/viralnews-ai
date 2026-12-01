@@ -1,7 +1,7 @@
 # Guía de claves y servicios externos
 
 Precios orientativos a diciembre de 2026: **compruébalos siempre en la web del proveedor**, cambian a menudo.
-Todo lo que no configures aparece en el panel como **«Pendiente de configuración»** y el sistema no inventa resultados.
+**Todas las claves se pegan en el panel, en *Integraciones*** (también pueden ponerse como variables de entorno). Todo lo que no configures aparece en el panel como **«Pendiente de configuración»** y el sistema no inventa resultados.
 
 ## Resumen
 
@@ -26,7 +26,7 @@ Sin clave y ya activos: Google News RSS, RSS de medios, Google Trends RSS, GDELT
 ## 1. Claude · `ANTHROPIC_API_KEY` (imprescindible)
 1. Entra en https://console.anthropic.com → *Settings → API Keys* → **Create Key**.
 2. Añade método de pago y un límite de gasto mensual (*Limits*).
-3. Pega la clave en `.env`.
+3. Pégala en el panel: *Integraciones → Inteligencia artificial*.
 
 Uso: analizar lotes de noticias, escribir y revisar guiones. Modelo por defecto `claude-opus-5-5` (≈ 4 $ / 20 $ por millón de tokens de entrada/salida).
 **Coste estimado**: ≈ 0,10–0,20 $ por vídeo (guion + revisión) y ≈ 1–2 $/día de cribado con Opus. Con `LLM_MODEL_FAST=claude-haiku-5-5` el cribado cuesta céntimos al día.
@@ -37,7 +37,7 @@ Uso: analizar lotes de noticias, escribir y revisar guiones. Modelo por defecto 
 3. *Pantalla de consentimiento OAuth*: tipo **Externo**, añade tu email como **usuario de prueba**. Ámbitos: `youtube.upload`, `youtube.readonly`, `yt-analytics.readonly`.
 4. *Credenciales → Crear credenciales → ID de cliente OAuth → Aplicación web*. En **URI de redirección autorizados** pon exactamente:
    `https://TU-DOMINIO/api/youtube/oauth/callback` (el panel te muestra la URI exacta en *Integraciones*).
-5. Copia *Client ID* y *Client secret* a `.env`, reinicia y pulsa **Conectar mi canal** en *Integraciones*.
+5. Pega *Client ID* y *Client secret* en *Integraciones → Canal de YouTube* y pulsa **Conectar mi canal**.
 
 **Importante (requisitos de Google):**
 - **Auditoría**: los proyectos de API no verificados sólo pueden subir vídeos **privados**. Para publicar en público automáticamente debes solicitar la auditoría de cumplimiento de la YouTube API (formulario *YouTube API Services – Audit and Quota Extension*). Mientras tanto, los vídeos quedarán privados y podrás hacerlos públicos desde YouTube Studio.

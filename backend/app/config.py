@@ -15,7 +15,6 @@ class Settings(BaseSettings):
     # --- Núcleo ---
     app_env: str = "development"
     secret_key: str = "change-me"
-    admin_password: str = "admin"
     database_url: str = "postgresql+psycopg://shorts:shorts@localhost:5432/shorts"
     redis_url: str = "redis://localhost:6379/0"
     public_base_url: str = "http://localhost:3000"   # URL del panel (para OAuth)
@@ -67,8 +66,32 @@ class Settings(BaseSettings):
         return f"{self.api_base_url.rstrip('/')}/api/youtube/oauth/callback"
 
 
+def _normalize_db_url(url: str) -> str:
+    # Render/Railway/Heroku entregan postgres://… ; SQLAlchemy necesita el driver explícito
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 @lru_cache
 def get_settings() -> Settings:
+    import os
+    import secrets as _secrets
     s = Settings()
     s.media_dir.mkdir(parents=True, exist_ok=True)
+    s.database_url = _normalize_db_url(s.database_url)
+    # URL pública detectada automáticamente en plataformas cloud
+    hosted = os.environ.get("RENDER_EXTERNAL_URL") or (
+        f"https://{os.environ['RAILWAY_PUBLIC_DOMAIN']}" if os.environ.get("RAILWAY_PUBLIC_DOMAIN") else "")
+    if hosted and "PUBLIC_BASE_URL" not in os.environ:
+        s.public_base_url = hosted
+    if "API_BASE_URL" not in os.environ and (hosted or os.environ.get("SINGLE_ORIGIN")):
+        s.api_base_url = s.public_base_url
+    # clave secreta: si no se definió, se genera una vez y se guarda en el disco persistente
+    if s.secret_key in ("", "change-me"):
+        f = s.media_dir / ".secret_key"
+        if not f.exists():
+            f.write_text(_secrets.token_hex(32))
+        s.secret_key = f.read_text().strip()
     return s

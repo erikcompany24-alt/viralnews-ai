@@ -85,6 +85,8 @@ def update_config(db: Session, patch: dict) -> dict:
     for k, v in patch.items():
         if k in DEFAULTS:
             merged[k] = v
+    if (row.data or {}).get("_configured"):
+        merged["_configured"] = True
     row.data = merged
     db.commit()
     return merged

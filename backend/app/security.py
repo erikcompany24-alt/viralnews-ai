@@ -3,6 +3,7 @@ y cifrado de secretos guardados en BD (refresh token de YouTube)."""
 import base64
 import hashlib
 import hmac
+import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -27,13 +28,24 @@ def decrypt(value: str) -> str:
     return _fernet().decrypt(value.encode()).decode()
 
 
-def check_password(pw: str) -> bool:
-    return hmac.compare_digest(pw.encode(), get_settings().admin_password.encode())
+def hash_password(pw: str) -> str:
+    salt = os.urandom(16)
+    dk = hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1)
+    return f"scrypt${salt.hex()}${dk.hex()}"
 
 
-def make_token() -> str:
+def verify_password(pw: str, stored: str) -> bool:
+    try:
+        _, salt, dk = stored.split("$")
+        calc = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1)
+        return hmac.compare_digest(calc.hex(), dk)
+    except ValueError:
+        return False
+
+
+def make_token(user_id: int) -> str:
     exp = datetime.now(timezone.utc) + timedelta(days=14)
-    return jwt.encode({"sub": "admin", "exp": exp}, get_settings().secret_key, algorithm="HS256")
+    return jwt.encode({"sub": str(user_id), "exp": exp}, get_settings().secret_key, algorithm="HS256")
 
 
 def require_auth(request: Request, sf_session: str | None = Cookie(default=None)):
@@ -44,10 +56,12 @@ def require_auth(request: Request, sf_session: str | None = Cookie(default=None)
     if not token:
         raise HTTPException(401, "No autenticado")
     try:
-        jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
+        data = jwt.decode(token, get_settings().secret_key, algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Sesión caducada")
-    return True
+    from app import secrets_store
+    secrets_store.apply()  # recoge claves cambiadas desde el panel
+    return int(data["sub"]) if str(data.get("sub", "")).isdigit() else 0
 
 
 def sign_state(value: str) -> str:

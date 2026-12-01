@@ -6,16 +6,23 @@ narra, monta un vídeo vertical 1080×1920 con material con licencia, revisa la 
 - Arquitectura completa: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
 - Claves necesarias, cómo conseguirlas, costes y alternativas gratis: [`docs/API_KEYS.md`](docs/API_KEYS.md)
 
-## Puesta en marcha (servidor con Docker)
+## Ponerla en Internet en 10 minutos (recomendado)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=REPO_URL)
+
+Un clic crea la app, la base de datos y Redis en Render. Abres la dirección que te da, creas tu cuenta y sigues los
+«Primeros pasos» del panel (las claves se pegan en *Integraciones*, sin tocar archivos). Guía paso a paso: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+
+## Alternativa: tu propio servidor con Docker
 
 ```bash
 git clone <tu-repo> shorts && cd shorts
-cp .env.example .env          # rellena al menos SECRET_KEY, ADMIN_PASSWORD, POSTGRES_PASSWORD y ANTHROPIC_API_KEY
+cp .env.example .env          # basta con POSTGRES_PASSWORD; las claves de API se pueden pegar luego en el panel
 docker compose up -d --build
 ```
 
-Abre `http://IP-DEL-SERVIDOR:3000`, entra con `ADMIN_PASSWORD` y:
-1. **Integraciones** → revisa qué falta y conecta tu canal de YouTube.
+Abre `http://IP-DEL-SERVIDOR:3000`, crea tu cuenta y:
+1. **Integraciones** → pega tus claves y conecta tu canal de YouTube.
 2. **Configuración** → vídeos al día, horas, categorías, voz, estilos, modo (empieza por **Supervisado**). Sube música con licencia.
 3. **Noticias** → «Rastrear ahora» y comprueba las fuentes (botón «Probar» en Configuración → Fuentes).
 4. **Panel** → **ACTIVAR AUTOMATIZACIÓN**.

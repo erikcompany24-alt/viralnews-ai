@@ -15,8 +15,9 @@ from app.activity import log_event
 from app.api.serializers import story_brief, story_full, video_brief, video_full
 from app.config import get_settings
 from app.db import get_db
-from app.models import ActivityLog, MusicTrack, Source, Story, Video, VideoStats
-from app.security import COOKIE, check_password, make_token, require_auth, sign_state, verify_state
+from app.models import ActivityLog, MusicTrack, Source, Story, User, Video, VideoStats
+from app import secrets_store
+from app.security import COOKIE, hash_password, make_token, require_auth, sign_state, verify_password, verify_state
 from app.services import ffmpeg_utils, llm, optimizer, pipeline, scheduler, storage, youtube
 from app.services.media.providers import configured_providers
 from app.services.tts.engine import provider_status
@@ -33,15 +34,46 @@ def tasks():
 
 # ---------------- auth ----------------
 class Login(BaseModel):
+    email: str
     password: str
 
 
-@public.post("/auth/login")
-def login(body: Login, response: Response):
-    if not check_password(body.password):
-        raise HTTPException(401, "Contraseña incorrecta")
+class Setup(Login):
+    name: str = ""
+
+
+def _set_session(response: Response, user: User):
     secure = get_settings().public_base_url.startswith("https")
-    response.set_cookie(COOKIE, make_token(), httponly=True, samesite="lax", secure=secure, max_age=14 * 86400)
+    response.set_cookie(COOKIE, make_token(user.id), httponly=True, samesite="lax", secure=secure, max_age=14 * 86400)
+
+
+@public.get("/auth/status")
+def auth_status(db: Session = Depends(get_db)):
+    return {"needs_setup": db.scalar(select(func.count(User.id))) == 0}
+
+
+@public.post("/auth/setup")
+def auth_setup(body: Setup, response: Response, db: Session = Depends(get_db)):
+    """Crea la cuenta propietaria. Sólo funciona mientras no exista ninguna cuenta."""
+    if db.scalar(select(func.count(User.id))):
+        raise HTTPException(400, "La cuenta ya está creada. Inicia sesión.")
+    if "@" not in body.email or len(body.password) < 8:
+        raise HTTPException(400, "Email válido y contraseña de al menos 8 caracteres")
+    u = User(email=body.email.strip().lower(), name=body.name.strip(), password_hash=hash_password(body.password))
+    db.add(u)
+    db.commit()
+    log_event("sistema", "Cuenta propietaria creada", db=db)
+    db.commit()
+    _set_session(response, u)
+    return {"ok": True}
+
+
+@public.post("/auth/login")
+def login(body: Login, response: Response, db: Session = Depends(get_db)):
+    u = db.scalars(select(User).where(User.email == body.email.strip().lower())).first()
+    if not u or not verify_password(body.password, u.password_hash):
+        raise HTTPException(401, "Email o contraseña incorrectos")
+    _set_session(response, u)
     return {"ok": True}
 
 
@@ -52,8 +84,89 @@ def logout(response: Response):
 
 
 @api.get("/auth/me")
-def me():
+def me(uid: int = Depends(require_auth), db: Session = Depends(get_db)):
+    u = db.get(User, uid)
+    return {"id": uid, "email": u.email if u else None, "name": u.name if u else None}
+
+
+class UserIn(BaseModel):
+    email: str
+    password: str
+    name: str = ""
+
+
+@api.get("/users")
+def users_list(db: Session = Depends(get_db)):
+    return [{"id": u.id, "email": u.email, "name": u.name, "created_at": u.created_at.isoformat()} for u in db.scalars(select(User)).all()]
+
+
+@api.post("/users")
+def users_create(body: UserIn, db: Session = Depends(get_db)):
+    if "@" not in body.email or len(body.password) < 8:
+        raise HTTPException(400, "Email válido y contraseña de al menos 8 caracteres")
+    if db.scalars(select(User).where(User.email == body.email.strip().lower())).first():
+        raise HTTPException(400, "Ese email ya tiene cuenta")
+    u = User(email=body.email.strip().lower(), name=body.name, password_hash=hash_password(body.password))
+    db.add(u)
+    db.commit()
+    return {"id": u.id, "email": u.email}
+
+
+@api.delete("/users/{user_id}")
+def users_delete(user_id: int, uid: int = Depends(require_auth), db: Session = Depends(get_db)):
+    if user_id == uid:
+        raise HTTPException(400, "No puedes eliminar tu propia cuenta")
+    u = db.get(User, user_id) or _404()
+    db.delete(u)
+    db.commit()
     return {"ok": True}
+
+
+class PasswordChange(BaseModel):
+    current: str
+    new: str
+
+
+@api.post("/auth/password")
+def change_password(body: PasswordChange, uid: int = Depends(require_auth), db: Session = Depends(get_db)):
+    u = db.get(User, uid) or _404()
+    if not verify_password(body.current, u.password_hash):
+        raise HTTPException(400, "La contraseña actual no es correcta")
+    if len(body.new) < 8:
+        raise HTTPException(400, "Mínimo 8 caracteres")
+    u.password_hash = hash_password(body.new)
+    db.commit()
+    return {"ok": True}
+
+
+# ---------------- claves de API desde el panel ----------------
+@api.get("/secrets")
+def secrets_get(db: Session = Depends(get_db)):
+    return secrets_store.describe(db)
+
+
+@api.put("/secrets")
+def secrets_put(values: dict, db: Session = Depends(get_db)):
+    secrets_store.update(db, {k: (v if isinstance(v, str) else None) for k, v in values.items()})
+    log_event("sistema", f"Claves actualizadas desde el panel: {', '.join(values.keys())}", db=db)
+    db.commit()
+    return secrets_store.describe(db)
+
+
+@api.get("/onboarding")
+def onboarding(db: Session = Depends(get_db)):
+    s = get_settings()
+    cfg = get_config(db)
+    steps = [
+        {"key": "claude", "title": "Conecta la IA (Claude)", "done": llm.is_configured(), "href": "/integraciones#claves"},
+        {"key": "google", "title": "Pega las credenciales de Google para YouTube", "done": youtube.oauth_configured(), "href": "/integraciones#youtube"},
+        {"key": "channel", "title": "Conecta tu canal de YouTube", "done": bool(youtube.account(db)), "href": "/integraciones#youtube"},
+        {"key": "images", "title": "Añade un banco de imágenes gratis (Pexels)", "done": bool(s.pexels_api_key or s.pixabay_api_key), "href": "/integraciones#claves"},
+        {"key": "config", "title": "Elige vídeos al día, horarios y categorías", "done": bool(get_app_settings(db).data.get("_configured")), "href": "/configuracion"},
+        {"key": "start", "title": "Activa la automatización", "done": get_app_settings(db).automation_enabled, "href": "/"},
+    ]
+    _ = cfg
+    return {"steps": steps, "complete": all(x["done"] for x in steps)}
 
 
 @public.get("/health")
@@ -411,6 +524,9 @@ def settings_put(patch: dict, db: Session = Depends(get_db)):
     if errors:
         raise HTTPException(400, "; ".join(errors))
     cfg = update_config(db, patch)
+    row = get_app_settings(db)
+    row.data = {**row.data, "_configured": True}
+    db.commit()
     log_event("sistema", "Configuración actualizada", details={"keys": list(patch.keys())}, db=db)
     db.commit()
     return {"config": cfg}

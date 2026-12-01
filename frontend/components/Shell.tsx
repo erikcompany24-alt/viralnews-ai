@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { BarChart3, CalendarDays, Clapperboard, Cog, LayoutDashboard, LogOut, Menu, Newspaper, PlugZap, ScrollText, Sparkles, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clapperboard, Cog, LayoutDashboard, LogOut, Menu, Newspaper, PlugZap, ScrollText, Sparkles, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useState } from "react";
@@ -16,6 +16,7 @@ const NAV = [
   { href: "/configuracion", label: "Configuración", icon: Cog },
   { href: "/integraciones", label: "Integraciones", icon: PlugZap },
   { href: "/registros", label: "Registros", icon: ScrollText },
+  { href: "/cuenta", label: "Cuenta", icon: UserRound },
 ];
 
 export default function Shell({ children }: { children: ReactNode }) {

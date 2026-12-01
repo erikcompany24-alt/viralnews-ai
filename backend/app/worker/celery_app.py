@@ -15,3 +15,13 @@ celery.conf.update(
     },
     broker_connection_retry_on_startup=True,
 )
+
+
+from celery.signals import task_prerun  # noqa: E402
+
+
+@task_prerun.connect
+def _load_panel_secrets(**_):
+    """Cada tarea usa las claves más recientes guardadas desde el panel."""
+    from app import secrets_store
+    secrets_store.apply()

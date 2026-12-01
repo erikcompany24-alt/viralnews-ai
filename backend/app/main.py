@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import api, public
 from app.config import get_settings
 from app.db import SessionLocal, init_db
+from app import secrets_store
 from app.settings_store import get_app_settings, seed_sources
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -24,5 +25,6 @@ def startup():
     try:
         get_app_settings(db)
         seed_sources(db)
+        secrets_store.apply(force=True, db=db)
     finally:
         db.close()

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Clapperboard, Eye, Loader2, Newspaper, Pau
 import Link from "next/link";
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import Onboarding from "@/components/Onboarding";
 import { Card, Empty, Pending, Progress, VideoStatus, toast } from "@/components/ui";
 import { ago, api, fmtDate, fmtNum, useApi } from "@/lib/api";
 import { MODES } from "@/lib/labels";
@@ -34,6 +35,7 @@ export default function Dashboard() {
   ];
   return (
     <div className="space-y-6">
+      <Onboarding />
       {/* Hero de automatización */}
       <section className="card relative overflow-hidden">
         <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-brand/20 blur-3xl" />
