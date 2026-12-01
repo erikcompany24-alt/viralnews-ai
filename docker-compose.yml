@@ -1,0 +1,60 @@
+# Despliegue completo: panel (Next.js) + API (FastAPI) + workers (Celery) + planificador (Celery beat) + PostgreSQL + Redis
+x-backend: &backend
+  build: ./backend
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://shorts:${POSTGRES_PASSWORD:-shorts}@db:5432/shorts
+    REDIS_URL: redis://redis:6379/0
+    MEDIA_DIR: /data/media
+  volumes:
+    - media:/data/media
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shorts
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shorts}
+      POSTGRES_DB: shorts
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U shorts"], interval: 5s, retries: 10 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck: { test: ["CMD", "curl", "-fs", "http://localhost:8000/api/health"], interval: 30s, retries: 3 }
+
+  worker:            # rastreo, IA, publicación, analítica
+    <<: *backend
+    command: celery -A app.worker.celery_app worker -Q celery -c 4 --loglevel=info
+
+  render:            # montaje de vídeo (CPU intensivo): escala con `docker compose up --scale render=N`
+    <<: *backend
+    command: celery -A app.worker.celery_app worker -Q render -c 1 --loglevel=info
+
+  beat:              # planificador: lanza el ciclo de automatización cada minuto
+    <<: *backend
+    command: celery -A app.worker.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
+
+  web:
+    build: { context: ./frontend, args: { BACKEND_URL: http://api:8000 } }
+    environment: { BACKEND_URL: http://api:8000 }
+    ports: ["3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
