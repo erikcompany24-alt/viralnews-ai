@@ -9,15 +9,26 @@ set -euxo pipefail
 REPO_URL="https://github.com/erikcompany24-alt/viralnews-ai.git"          # dirección del repositorio en GitHub
 APP_DIR=/opt/viralnews
 exec > /var/log/viralnews-install.log 2>&1
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl git openssl ca-certificates
 
-# 1) Docker
-curl -fsSL https://get.docker.com | sh
+# 1) Docker (funciona en Ubuntu 20.04, 22.04 y 24.04)
+curl -fsSL https://get.docker.com | sh || apt-get install -y docker.io
 systemctl enable --now docker
+if ! docker compose version >/dev/null 2>&1; then
+  ARCH=$(uname -m); [ "$ARCH" = "arm64" ] && ARCH=aarch64
+  mkdir -p /usr/local/lib/docker/cli-plugins
+  curl -fsSL "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-$ARCH" \
+    -o /usr/local/lib/docker/cli-plugins/docker-compose
+  chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+fi
+docker compose version
 
 # 2) Abrir los puertos web en el cortafuegos interno de la imagen de Oracle
 iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT || true
 iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT || true
-(apt-get install -y iptables-persistent && netfilter-persistent save) || true
+(echo iptables-persistent iptables-persistent/autosave_v4 boolean true | debconf-set-selections; echo iptables-persistent iptables-persistent/autosave_v6 boolean true | debconf-set-selections; apt-get install -y iptables-persistent && netfilter-persistent save) || true
 
 # 3) Dominio HTTPS gratuito basado en la IP pública (p. ej. 129-151-1-2.sslip.io)
 IP=$(curl -fsS https://api.ipify.org || curl -fsS https://ifconfig.me)
