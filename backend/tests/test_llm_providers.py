@@ -76,3 +76,37 @@ def test_hard_error_moves_to_next_provider_and_reports_all(keys, monkeypatch):
     with pytest.raises(RuntimeError) as e:
         llm.structured("hola", Out, "sys")
     assert "gemini:" in str(e.value) and "groq:" in str(e.value)
+
+
+def test_gemini_overloaded_tries_next_model(keys, monkeypatch):
+    used = []
+
+    def fake_post(url, headers, body):
+        used.append(url)
+        if "gemini-flash-latest" in url:
+            raise llm._Retryable('HTTP 503: {"status": "UNAVAILABLE"}')
+        return {"candidates": [{"content": {"parts": [{"text": '{"ok": true, "items": []}'}]}, "finishReason": "STOP"}]}
+    monkeypatch.setattr(llm, "_post", fake_post)
+    assert llm.structured("hola", Out, "sys").ok
+    assert "gemini-flash-lite-latest" in used[1]
+
+
+def test_groq_waits_on_tpm_and_retries_without_strict_json(keys, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_api_key", "")
+    monkeypatch.setattr(s, "groq_model", "openai/gpt-oss-120b")
+    slept, bodies = [], []
+    monkeypatch.setattr(llm.time, "sleep", lambda x: slept.append(x))
+
+    def fake_post(url, headers, body):
+        bodies.append(body)
+        if len(bodies) == 1:
+            raise llm._Retryable("HTTP 429: Rate limit reached on tokens per minute (TPM). Please try again in 5.445s.")
+        if len(bodies) == 2:
+            raise RuntimeError('HTTP 400: {"error":{"code":"json_validate_failed"}}')
+        return {"choices": [{"message": {"content": 'Aquí va: {"ok": true, "items": ["x"]}'}}]}
+    monkeypatch.setattr(llm, "_post", fake_post)
+    out = llm.structured("hola", Out, "sys")
+    assert out.items == ["x"] and slept and slept[0] > 5
+    assert "response_format" in bodies[1] and "response_format" not in bodies[2]
+    assert bodies[0]["reasoning_effort"] == "low" and bodies[0]["max_completion_tokens"] == 4096

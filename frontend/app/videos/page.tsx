@@ -33,7 +33,7 @@ export default function Videos() {
             <Link key={v.id} href={`/videos/${v.id}`} className="group overflow-hidden rounded-2xl border border-line bg-panel transition hover:border-brand/50 hover:shadow-glow">
               <div className="relative aspect-[9/16] bg-panel2">
                 {v.has_thumbnail ? <img src={`/api/videos/${v.id}/thumbnail?t=${encodeURIComponent(v.updated_at)}`} className="h-full w-full object-cover" alt="" />
-                  : <div className="grid h-full place-items-center p-4 text-center text-xs text-slate-500">{v.stage_detail || "Sin miniatura"}</div>}
+                  : <div className={`grid h-full place-items-center overflow-hidden p-4 text-center text-xs ${v.status === "failed" ? "text-rose-300" : "text-slate-500"}`}><span className="line-clamp-[12] break-words">{v.status === "failed" && v.error ? v.error : v.stage_detail || "Sin miniatura"}</span></div>}
                 <div className="absolute left-2 top-2"><VideoStatus status={v.status} /></div>
                 {v.contains_ai_media && <div className="absolute right-2 top-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-amber-300">IA</div>}
                 {v.progress < 100 && !["failed", "rejected"].includes(v.status) && <div className="absolute inset-x-2 bottom-2"><Progress value={v.progress} /></div>}

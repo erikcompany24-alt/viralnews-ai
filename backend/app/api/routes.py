@@ -699,7 +699,7 @@ def integration_test(key: str, db: Session = Depends(get_db)):
 
             class Ping(BM):
                 ok: bool
-            llm.structured("Responde ok=true", Ping, "Test de conexión", fast=True, effort="low", max_tokens=2000)
+            llm.structured("Responde ok=true", Ping, "Test de conexión", fast=True, effort="low", max_tokens=2000, rounds=1)
         elif key == "pexels":
             from app.services.media.providers import pexels_photos
             if not s.pexels_api_key:

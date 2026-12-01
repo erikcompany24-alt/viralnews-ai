@@ -7,6 +7,7 @@ Proveedores (configurables desde el panel):
 Con LLM_PROVIDER=auto se usa el primero configurado y, si da error de límite o caída,
 se pasa automáticamente al siguiente."""
 import json
+import re
 import time
 from typing import TypeVar
 
@@ -90,7 +91,7 @@ def _post(url, headers, body):
 
 
 class _ModelGone(Exception):
-    pass
+    """Este modelo no sirve ahora (retirado, saturado o sin cuota gratis): probar el siguiente."""
 
 
 def _models(primary: str, fallbacks: list[str]) -> list[str]:
@@ -99,38 +100,49 @@ def _models(primary: str, fallbacks: list[str]) -> list[str]:
 
 GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
 GROQ_FALLBACKS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.1-8b-instant"]
+_WAIT_RE = re.compile(r"try again in ([0-9.]+)\s*(ms|s)", re.I)
+
+
+def _wait_hint(msg: str) -> float | None:
+    m = _WAIT_RE.search(msg)
+    if not m:
+        return None
+    v = float(m.group(1))
+    return v / 1000 if m.group(2).lower() == "ms" else v
 
 
 def _try_models(models, call):
-    """Prueba los modelos en orden: si uno ya no existe (404) o no tiene cuota gratuita (429 con límite 0), pasa al siguiente."""
+    """Prueba los modelos en orden. Si uno está retirado (404), saturado (503) o sin cuota, pasa al siguiente.
+    Si el proveedor pide esperar unos segundos (límite por minuto), espera y repite ese modelo."""
     errs = []
     for m in models:
-        try:
-            return call(m)
-        except _ModelGone as e:
-            errs.append(f"{m}: {e}")
-    raise RuntimeError("Ningún modelo disponible: " + " | ".join(errs)[:900])
+        for _ in range(3):
+            try:
+                return call(m)
+            except _Retryable as e:
+                msg = str(e)
+                wait = _wait_hint(msg)
+                if "HTTP 429" in msg and wait is not None and wait <= 65:
+                    errs.append(f"{m}: límite por minuto, espero {wait:.0f}s")
+                    time.sleep(wait + 1)
+                    continue
+                errs.append(f"{m}: {msg[:250]}")
+                break
+            except RuntimeError as e:
+                msg = str(e)
+                if msg.startswith(("HTTP 404", "HTTP 400")) and ("model" in msg.lower() or "json_validate_failed" in msg):
+                    errs.append(f"{m}: {msg[:250]}")
+                    break
+                raise
+    raise _Retryable(" | ".join(errs)[:1200])
 
 
-def _post_model(url, headers, body):
-    try:
-        return _post(url, headers, body)
-    except RuntimeError as e:
-        if str(e).startswith("HTTP 404"):
-            raise _ModelGone(str(e)[:300])
-        raise
-    except _Retryable as e:
-        if "HTTP 429" in str(e) and ("limit: 0" in str(e) or "limit\":0" in str(e).replace(" ", "")):
-            raise _ModelGone(str(e)[:300])
-        raise
-
-
-def _gemini_text(prompt, system):
+def _gemini_text(prompt, system, max_tokens=16000):
     s = get_settings()
     body = {"systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8, "maxOutputTokens": 16000}}
-    data = _try_models(_models(s.gemini_model, GEMINI_FALLBACKS), lambda m: _post_model(
+            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8, "maxOutputTokens": max_tokens}}
+    data = _try_models(_models(s.gemini_model, GEMINI_FALLBACKS), lambda m: _post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent", {"x-goog-api-key": s.gemini_api_key}, body))
     cand = (data.get("candidates") or [{}])[0]
     if cand.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
@@ -138,13 +150,30 @@ def _gemini_text(prompt, system):
     return "".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", []))
 
 
-def _groq_text(prompt, system):
+def _groq_body(model, prompt, system):
+    # El plan gratuito de Groq limita los tokens por minuto (~8000): pedimos un máximo moderado de salida
+    # y razonamiento bajo en los modelos gpt-oss para que el JSON quepa entero.
+    body = {"model": model, "temperature": 0.7, "max_completion_tokens": 4096,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    if model.startswith("openai/gpt-oss"):
+        body["reasoning_effort"] = "low"
+    return body
+
+
+def _groq_text(prompt, system, max_tokens=16000):
     s = get_settings()
-    data = _try_models(_models(s.groq_model, GROQ_FALLBACKS), lambda m: _post_model(
-        "https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {s.groq_api_key}"},
-        {"model": m, "temperature": 0.7, "response_format": {"type": "json_object"},
-         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}))
-    return data["choices"][0]["message"]["content"]
+    url, headers = "https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {s.groq_api_key}"}
+
+    def call(m):
+        body = _groq_body(m, prompt, system)
+        try:
+            return _post(url, headers, {**body, "response_format": {"type": "json_object"}})
+        except RuntimeError as e:
+            if "json_validate_failed" not in str(e):
+                raise
+            return _post(url, headers, body)  # sin modo JSON estricto: validamos nosotros con Pydantic
+    data = _try_models(_models(s.groq_model, GROQ_FALLBACKS), call)
+    return data["choices"][0]["message"]["content"] or ""
 
 
 def _json_provider(fn, prompt, schema, system):
@@ -152,7 +181,12 @@ def _json_provider(fn, prompt, schema, system):
     last_err = None
     for _ in range(2):
         text = fn(full if last_err is None else full + f"\n\nTu respuesta anterior no era válida ({last_err}). Corrígela.", system)
-        text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        text = text.strip()
+        if "```" in text:
+            text = text.split("```", 2)[1].removeprefix("json").strip() if text.count("```") >= 2 else text.replace("```", "")
+        i, j = text.find("{"), text.rfind("}")
+        if i > 0 and j > i:
+            text = text[i:j + 1]
         try:
             return schema.model_validate_json(text)
         except ValidationError as e:
@@ -161,13 +195,16 @@ def _json_provider(fn, prompt, schema, system):
 
 
 def structured(prompt: str, schema: type[T], system: str, fast: bool = False, effort: str = "medium",
-               max_tokens: int = 16000) -> T:
+               max_tokens: int = 16000, rounds: int = 3) -> T:
+    """Prueba cada proveedor configurado. Si todos fallan por saturación o límites temporales,
+    espera (30 s, luego 90 s) y lo vuelve a intentar antes de rendirse."""
     providers = configured_providers()
     if not providers:
         raise LLMNotConfigured("IA de texto pendiente de configuración: añade una clave de Gemini (gratis), Groq (gratis) o Claude")
     errors = []
-    for p in providers:
-        for attempt in range(2):
+    for rnd in range(rounds):
+        transient = False
+        for p in providers:
             try:
                 if p == "anthropic":
                     return _anthropic(prompt, schema, system, fast, effort, max_tokens)
@@ -175,12 +212,13 @@ def structured(prompt: str, schema: type[T], system: str, fast: bool = False, ef
                     return _json_provider(_gemini_text, prompt, schema, system)
                 return _json_provider(_groq_text, prompt, schema, system)
             except _Retryable as e:
+                transient = True
                 errors.append(f"{p}: {e}")
-                if attempt == 0:
-                    time.sleep(5)
-            except LLMNotConfigured:
+            except (LLMNotConfigured, LLMRefused):
                 raise
             except Exception as e:  # error no recuperable en este proveedor: probamos el siguiente
                 errors.append(f"{p}: {e}")
-                break
-    raise RuntimeError("Todos los proveedores de IA fallaron: " + " | ".join(errors)[:1500])
+        if not transient or rnd == rounds - 1:
+            break
+        time.sleep(30 if rnd == 0 else 90)
+    raise RuntimeError("Todos los proveedores de IA fallaron: " + " | ".join(errors)[-1500:])
