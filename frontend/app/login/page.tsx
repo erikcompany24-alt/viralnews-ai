@@ -8,13 +8,19 @@ export default function Login() {
   const [f, setF] = useState({ name: "", email: "", password: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api("/auth/status").then((r) => setSetup(r.needs_setup)).catch(() => setSetup(false)); }, []);
+  useEffect(() => {
+    // Si el servidor aún está arrancando, reintenta en vez de mostrar el inicio de sesión por error.
+    let stop = false;
+    const check = () => api("/auth/status").then((r) => !stop && setSetup(r.needs_setup)).catch(() => { if (!stop) setTimeout(check, 3000); });
+    check();
+    return () => { stop = true; };
+  }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
     try { await api(setup ? "/auth/setup" : "/auth/login", { method: "POST", json: f }); location.href = "/"; }
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
-  if (setup === null) return null;
+  if (setup === null) return <div className="grid min-h-screen place-items-center p-4 text-sm text-slate-400">Arrancando la aplicación… espera un momento.</div>;
   return (
     <div className="grid min-h-screen place-items-center p-4">
       <form onSubmit={submit} className="card w-full max-w-sm shadow-glow">
