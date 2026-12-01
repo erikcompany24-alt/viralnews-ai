@@ -144,6 +144,8 @@ def pick_for_production(db: Session, n: int) -> list[Story]:
             break
         if not st.verified or st.score < config["min_score_auto"] or not (st.ai_analysis or {}).get("recommended"):
             continue
+        if sum(1 for x in st.videos if x.status == "failed") >= 2:
+            continue
         if is_duplicate_of_produced(db, st) or any(similarity(tokens(st.title), tokens(c.title)) >= 0.5 for c in chosen):
             continue
         chosen.append(st)

@@ -126,7 +126,7 @@ function StoryModal({ id, onClose, onChange, cats }: { id: number; onClose: () =
             </Card>
             <div className="flex flex-col gap-2">
               {s.video_ids.length > 0 && s.video_ids.map((v: number) => <Link key={v} href={`/videos/${v}`} className="btn-ghost">Ver vídeo #{v}</Link>)}
-              {s.status !== "in_production" && (
+              {(s.status !== "in_production" || s.video_ids.length === 0) && (
                 <button className="btn-primary" disabled={busy} onClick={() => run(`/stories/${s.id}/produce`, "Vídeo en producción")}><Wand2 size={16} /> Crear vídeo de esta noticia</button>
               )}
               {s.status === "discarded" ? <button className="btn-ghost" disabled={busy} onClick={() => run(`/stories/${s.id}/restore`, "Noticia restaurada")}>Restaurar</button>

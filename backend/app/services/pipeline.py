@@ -265,6 +265,7 @@ def produce(db: Session, video_id: int, from_step: str = "script"):
         v.status = "failed"
         v.error = f"{'Pendiente de configuración: ' if pending else ''}{e}"
         v.stage_detail = "Error"
+        release_story(v.story, exclude_id=v.id)
         db.commit()
         log_event("pipeline", f"Error produciendo vídeo #{video_id}: {e}", "error", video_id=video_id,
                   details={"trace": traceback.format_exc()[-3000:]})
@@ -281,3 +282,13 @@ def delete_video_files(v: Video):
 
 
 __all__ = ["produce", "create_video_for_story", "Asset"]
+
+
+def release_story(story, exclude_id: int | None = None) -> None:
+    """Si una noticia ya no tiene ningún vídeo activo (todos fallaron, se rechazaron o se borraron),
+    vuelve a quedar disponible para crear otro vídeo."""
+    if story is None or story.status != "in_production":
+        return
+    active = [x for x in story.videos if x.id != exclude_id and x.status not in ("failed", "rejected")]
+    if not active:
+        story.status = "analyzed" if story.ai_analysis else "detected"

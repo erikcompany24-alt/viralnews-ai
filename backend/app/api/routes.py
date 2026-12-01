@@ -397,7 +397,9 @@ def video_regenerate(vid: int, body: Rerender, db: Session = Depends(get_db)):
         body.from_step = "voice"
     if body.from_step == "assets":
         v.style = None
-    v.status, v.progress, v.stage_detail, v.scheduled_at = "queued", 0, "En cola", None
+    v.status, v.progress, v.stage_detail, v.scheduled_at, v.error = "queued", 0, "En cola", None, None
+    if v.story and v.story.status in ("analyzed", "detected"):
+        v.story.status = "in_production"
     db.commit()
     tasks().produce_video.delay(v.id, body.from_step)
     return video_brief(v)
@@ -457,6 +459,7 @@ def video_reject(vid: int, db: Session = Depends(get_db)):
     if v.status in ("uploading", "uploaded", "published"):
         raise HTTPException(400, "El vídeo ya está en YouTube")
     v.status, v.scheduled_at, v.stage_detail = "rejected", None, "Rechazado"
+    pipeline.release_story(v.story, exclude_id=v.id)
     db.commit()
     return video_brief(v)
 
@@ -467,6 +470,8 @@ def video_delete(vid: int, db: Session = Depends(get_db)):
     if v.status in ("uploading",):
         raise HTTPException(400, "Subida en curso")
     pipeline.delete_video_files(v)
+    story = v.story
+    pipeline.release_story(story, exclude_id=v.id)
     db.delete(v)
     db.commit()
     return {"ok": True}
