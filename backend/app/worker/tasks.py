@@ -42,6 +42,7 @@ def automation_tick():
             _mark("last:recover")
             recover_stuck_videos(db)
         if not row.automation_enabled:
+            _status("Automatización detenida: pulsa ACTIVAR AUTOMATIZACIÓN.")
             return "paused"
         config = get_config(db)
         if _due("last:crawl", config["crawl_interval_minutes"]):
@@ -79,14 +80,33 @@ def plan_production(db, config):
         need = free + config["production_buffer"] - in_prod - ready
         cap = int(config["videos_per_day"] * 1.5) + config["production_buffer"] - created_24h
         need = min(need, cap, 3)  # máx. 3 nuevas producciones por tick
+        if need <= 0:
+            _status("Al día: hay vídeos suficientes para los próximos huecos de publicación." if cap > 0 else
+                    f"Tope diario alcanzado ({created_24h} vídeos creados en 24 h).")
+            return
     else:
         qmax = int(config.get("review_queue_max") or 0)
-        need = (qmax - in_prod - ready) if qmax > 0 else 2  # 0 = sin límite de pendientes
-        cap = int(config.get("max_created_per_day", 20)) - created_24h
-        need = min(need, cap, 2 - in_prod)  # como mucho 2 vídeos fabricándose a la vez
-    if need <= 0:
-        return
+        maxday = int(config.get("max_created_per_day", 20))
+        cap = maxday - created_24h
+        if cap <= 0:
+            _status(f"Pausado hasta mañana: ya se han creado {created_24h} vídeos en las últimas 24 h y el tope es {maxday} "
+                    "(Configuración → Bandeja de revisión → Máx. vídeos creados al día).")
+            return
+        if qmax > 0 and in_prod + ready >= qmax:
+            _status(f"Bandeja llena: {ready} vídeos esperan tu revisión (máximo {qmax}).")
+            return
+        if in_prod >= 2:
+            _status(f"Creando {in_prod} vídeos ahora mismo.")
+            return
+        need = min((qmax - in_prod - ready) if qmax > 0 else 2, cap, 2 - in_prod)
     picked = selection.pick_for_production(db, need)
+    if picked:
+        _status(f"Creando {len(picked)} vídeo(s) nuevo(s).")
+    else:
+        rs = selection.LAST_REASONS
+        _status(f"Esperando noticias nuevas aptas: de {rs.get('candidatas', 0)} recientes, {rs.get('no_recomendada', 0)} no "
+                f"recomendadas, {rs.get('sin_contrastar', 0)} sin contrastar, {rs.get('puntuacion_baja', 0)} con puntuación baja "
+                f"y {rs.get('duplicada', 0)} ya usadas.")
     if not picked and _due("last:nopick", 30):
         _mark("last:nopick")
         rs = selection.LAST_REASONS
@@ -300,7 +320,13 @@ def system_health() -> dict:
     except Exception:  # noqa: BLE001
         workers = {}
     return {"scheduler_last_tick": hb.decode() if hb else None, "workers": list(workers.keys()),
-            "last_crawl": (r.get("last:crawl") or b"").decode() or None}
+            "last_crawl": (r.get("last:crawl") or b"").decode() or None,
+            "production_status": (r.get("production:status") or b"").decode() or None}
+
+
+def _status(msg: str):
+    """Qué está haciendo (o por qué no) la producción automática; se muestra en el Panel."""
+    r.set("production:status", msg, ex=3600)
 
 
 __all__ = ["Source", "Story"]

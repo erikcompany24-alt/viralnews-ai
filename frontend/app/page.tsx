@@ -61,6 +61,9 @@ export default function Dashboard() {
             {d.automation_enabled ? "DETENER AUTOMATIZACIÓN" : "ACTIVAR AUTOMATIZACIÓN"}
           </button>
         </div>
+        {d.health.production_status && (
+          <div className="relative mt-4 rounded-xl border border-line bg-panel2 px-4 py-3 text-sm text-slate-300"><span className="text-slate-500">Producción: </span>{d.health.production_status}</div>
+        )}
         {d.integrations_pending.length > 0 && (
           <div className="relative mt-4"><Pending>Pendiente de configuración: {d.integrations_pending.join(", ")}. <Link className="underline" href="/integraciones">Configurar integraciones</Link></Pending></div>
         )}

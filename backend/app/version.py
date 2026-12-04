@@ -1,2 +1,2 @@
 # Versión visible en el panel (abajo a la izquierda). Se sube con cada cambio publicado.
-APP_VERSION = "1.14 · 1 dic 2026"
+APP_VERSION = "1.15 · 4 dic 2026"
