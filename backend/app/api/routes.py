@@ -491,6 +491,61 @@ def video_delete(vid: int, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+class BulkDelete(BaseModel):
+    ids: list[int]
+    from_youtube: bool = False
+
+
+@api.post("/videos/bulk-delete")
+def videos_bulk_delete(body: BulkDelete, db: Session = Depends(get_db)):
+    """Elimina varios vídeos de golpe. Los que aún no están en YouTube se borran de la app (sus noticias
+    vuelven a quedar disponibles, igual que al borrar uno). Los que ya están en YouTube sólo se borran si
+    from_youtube=True, y entonces se tratan como un rechazo: se borran también de YouTube y la noticia se descarta.
+    Los que se están subiendo justo ahora se saltan."""
+    ids = list(dict.fromkeys(body.ids))[:500]
+    deleted, skipped, errors = [], [], []
+    yt_error = None
+    to_release = []
+    for vid in ids:
+        v = db.get(Video, vid)
+        if v is None:
+            continue
+        if v.status == "uploading":
+            skipped.append({"id": vid, "title": v.title, "reason": "Subiendo a YouTube ahora mismo"})
+            continue
+        if v.youtube_video_id:
+            if not body.from_youtube:
+                skipped.append({"id": vid, "title": v.title, "reason": "Ya está en YouTube"})
+                continue
+            if yt_error:
+                errors.append({"id": vid, "title": v.title, "reason": yt_error})
+                continue
+            try:
+                youtube.delete_video(db, v.youtube_video_id)
+            except youtube.NeedsReconnect as e:
+                yt_error = str(e)  # no tiene sentido reintentar con el resto
+                errors.append({"id": vid, "title": v.title, "reason": yt_error})
+                continue
+            except Exception as e:  # noqa: BLE001
+                errors.append({"id": vid, "title": v.title, "reason": f"No se pudo borrar de YouTube: {e}"})
+                continue
+            if v.story is not None:
+                v.story.status, v.story.discard_reason = "discarded", "Vídeo rechazado"
+        elif v.story is not None:
+            to_release.append(v.story)
+        pipeline.delete_video_files(v)
+        deleted.append(vid)
+        db.delete(v)
+        db.flush()
+    for story in dict.fromkeys(to_release):  # al final, por si se borran varios vídeos de la misma noticia
+        db.expire(story, ["videos"])
+        pipeline.release_story(story)
+    if deleted:
+        log_event("pipeline", f"Borrado múltiple: {len(deleted)} vídeo(s) eliminados", db=db)
+    db.commit()
+    return {"deleted": deleted, "skipped": skipped, "errors": errors}
+
+
 @api.get("/videos/{vid}/file")
 def video_file(vid: int, db: Session = Depends(get_db)):
     v = db.get(Video, vid) or _404()
